@@ -30,6 +30,7 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { AsyncResource } = require("async_hooks");
 const multer = require("multer");
 const jwt = require("jsonwebtoken");
 const mysql = require("mysql2/promise");
@@ -420,7 +421,9 @@ router.get("/server-backups", ...canRestore, async (req, res) => {
 // Step 1: analyse
 // ----------------------------------------------------------------------------
 router.post("/analyze", ...canRestore, (req, res) => {
-  upload.single("file")(req, res, async (uploadErr) => {
+  // Bound so the request's database context (AsyncLocalStorage) survives
+  // multer's stream callbacks.
+  upload.single("file")(req, res, AsyncResource.bind(async (uploadErr) => {
     if (uploadErr) {
       const msg =
         uploadErr instanceof multer.MulterError && uploadErr.code === "LIMIT_FILE_SIZE"
@@ -478,7 +481,7 @@ router.post("/analyze", ...canRestore, (req, res) => {
       console.error("Analyse failed:", err);
       fail(res, 400, err.message || "The file could not be read.");
     }
-  });
+  }));
 });
 
 router.delete("/analyze/:uploadId", ...canRestore, (req, res) => {
@@ -602,10 +605,14 @@ router.post("/restore", ...canRestore, async (req, res) => {
       let savedTokens = [];
       const usersRestored = touchesMaster && selection.get(master) && selection.get(master).has("table:users");
       if (usersRestored) {
-        const [rows] = await pool.query(
-          `SELECT user_id, token FROM \`${master}\`.users WHERE token IS NOT NULL`,
-        );
-        savedTokens = rows;
+        try {
+          const [rows] = await pool.query(
+            `SELECT user_id, token FROM \`${master}\`.users WHERE token IS NOT NULL`,
+          );
+          savedTokens = rows;
+        } catch (e) {
+          if (e.code !== "ER_BAD_FIELD_ERROR") throw e; // no token column: nothing to keep
+        }
       }
 
       say("restoring", 30, "Restoring...");

@@ -25,11 +25,11 @@ const fs = require("fs");
 const archiver = require("archiver");
 const pool = require("../../../config/db");
 const verifyToken = require("../../../middware/authentication");
-const { isSuperAdmin } = require("../../../lib/superAdmin");
+const { isSuperAdmin, refresh: refreshSuperAdmin } = require("../../../lib/superAdmin");
 const BaseReportController = require("../../../controllers/Reports/reportsFallbackController");
 
 // Who may search for and generate other personnel's payslips: a super admin
-// (SUPER_ADMIN_ROLES in .env), plus any payroll role that Role Permissions
+// (lib/superAdmin.js), plus any payroll role that Role Permissions
 // lets see Reports > Payslips in the payroll dashboard. The payslip page asks
 // /access whether to show its Admin tab, so both agree.
 const PAYSLIP_MENU_KEYS = ["pay-slips"];
@@ -37,6 +37,7 @@ const PAYSLIP_MENU_KEYS = ["pay-slips"];
 async function isPayslipAdmin(req) {
   const role = String(req.user_role || "").trim();
   if (!role) return false; // personnel who are not payroll users
+  await refreshSuperAdmin();
   if (isSuperAdmin(req)) return true;
   try {
     const db = "`" + String(pool.getMasterDb()).replace(/`/g, "``") + "`";

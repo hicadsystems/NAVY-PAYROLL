@@ -12,15 +12,15 @@
 //   requireSyncAdmin  a sync admin role only (approve exporter keys)
 //
 // Settings (.env):
-//   SYNC_ADMIN_ROLES  comma list; when unset, the super admin role
-//                     (SUPER_ADMIN_ROLES, lib/superAdmin.js)
+//   SYNC_ADMIN_ROLES  comma list; when unset, the super admin roles
+//                     (Role Management, else SUPER_ADMIN_ROLES; lib/superAdmin.js)
 //   SYNC_MENU_KEYS    menu keys that grant the sync role, default "payslip-sync"
 //
 // Use after verifyToken.
 // ============================================================
 
 const db = require("../services/sync/db");
-const { normalize, superAdminRoles } = require("../lib/superAdmin");
+const { normalize, superAdminRoles, refresh: refreshSuperAdmin } = require("../lib/superAdmin");
 
 const CACHE_MS = 60 * 1000;
 const cache = new Map(); // role name → { ok, at }
@@ -90,6 +90,7 @@ function payrollLogin(req, res) {
 async function requireSync(req, res, next) {
   try {
     if (!payrollLogin(req, res)) return;
+    await refreshSuperAdmin();
     if (isSyncAdmin(req) || (await roleHasSyncMenu(roleOf(req)))) {
       await db.refreshClasses(); // payroll classes from py_payrollclass (cached 60 s)
       return next();
@@ -103,6 +104,7 @@ async function requireSync(req, res, next) {
 
 async function requireSyncAdmin(req, res, next) {
   if (!payrollLogin(req, res)) return;
+  await refreshSuperAdmin();
   if (!isSyncAdmin(req)) return deny(res, 403, "forbidden", "Only a super admin can approve an exporter.");
   await db.refreshClasses();
   return next();

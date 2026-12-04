@@ -12,13 +12,15 @@
 //   requireSyncAdmin  a sync admin role only (approve exporter keys)
 //
 // Settings (.env):
-//   SYNC_ADMIN_ROLES  comma list, default "HICAD"
+//   SYNC_ADMIN_ROLES  comma list; when unset, the super admin roles
+//                     (Role Management, else SUPER_ADMIN_ROLES; lib/superAdmin.js)
 //   SYNC_MENU_KEYS    menu keys that grant the sync role, default "payslip-sync"
 //
 // Use after verifyToken.
 // ============================================================
 
 const db = require("../services/sync/db");
+const { normalize, superAdminRoles, refresh: refreshSuperAdmin } = require("../lib/superAdmin");
 
 const CACHE_MS = 60 * 1000;
 const cache = new Map(); // role name → { ok, at }
@@ -31,7 +33,9 @@ function list(v, dflt) {
 }
 
 function adminRoles() {
-  return list(process.env.SYNC_ADMIN_ROLES, "HICAD");
+  const own = process.env.SYNC_ADMIN_ROLES;
+  if (own == null || own === "") return superAdminRoles();
+  return own.split(",").map(normalize).filter(Boolean);
 }
 
 function menuKeys() {
@@ -43,7 +47,7 @@ function roleOf(req) {
 }
 
 function isSyncAdmin(req) {
-  const r = roleOf(req).toLowerCase();
+  const r = normalize(roleOf(req));
   return !!r && adminRoles().includes(r);
 }
 
@@ -86,6 +90,7 @@ function payrollLogin(req, res) {
 async function requireSync(req, res, next) {
   try {
     if (!payrollLogin(req, res)) return;
+    await refreshSuperAdmin();
     if (isSyncAdmin(req) || (await roleHasSyncMenu(roleOf(req)))) {
       await db.refreshClasses(); // payroll classes from py_payrollclass (cached 60 s)
       return next();
@@ -99,6 +104,7 @@ async function requireSync(req, res, next) {
 
 async function requireSyncAdmin(req, res, next) {
   if (!payrollLogin(req, res)) return;
+  await refreshSuperAdmin();
   if (!isSyncAdmin(req)) return deny(res, 403, "forbidden", "Only a super admin can approve an exporter.");
   await db.refreshClasses();
   return next();

@@ -29,6 +29,7 @@ const pool = require("../../config/db");
 const config = require("../../config");
 const jwt = require("jsonwebtoken");
 const verifyToken = require("../../middware/authentication");
+const maintenance = require("../../lib/maintenance");
 
 const jwtSign = ({ data, secret, time }) =>
   jwt.sign(data, secret, { expiresIn: time });
@@ -144,6 +145,10 @@ router.post("/login", async (req, res) => {
     console.log(
       `✅ Resolved '${payroll_class}' → db:'${requestedDb}' class:'${requestedClassName}'`,
     );
+
+    if (maintenance.blocks(requestedDb)) {
+      return res.status(503).json({ maintenance: true, error: maintenance.message() });
+    }
 
     // Find the user in the payroll users table for this class
     let authenticatedUser = null,

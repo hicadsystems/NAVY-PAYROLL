@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 const verifyToken = require("../../middware/authentication");
 const pool = require("../../config/db");
 const { assertHierarchyAccess } = require("../../middware/hierarchyGuard");
+const maintenance = require("../../lib/maintenance");
 
 const SECRET = process.env.JWT_SECRET;
 
@@ -111,6 +112,10 @@ router.post("/switch-class", verifyToken, async (req, res) => {
     const selectedClass = classRows[0];
     const targetDbName = selectedClass.db_name;
 
+    if (maintenance.blocks(targetDbName)) {
+      return res.status(503).json({ maintenance: true, error: maintenance.message() });
+    }
+
     // ── Hierarchy check ──────────────────────────────────────────────────────
     // User may only switch to their own class or one ranked below (higher code).
     if (!(await assertHierarchyAccess(req, res, targetDbName))) return;
@@ -184,6 +189,10 @@ router.get("/session-info", verifyToken, async (req, res) => {
 router.post("/reset-to-primary", verifyToken, async (req, res) => {
   try {
     const DISPLAY_MAPPING = await getDISPLAY_MAPPING();
+
+    if (maintenance.blocks(req.primary_class)) {
+      return res.status(503).json({ maintenance: true, error: maintenance.message() });
+    }
 
     // Create new JWT with current_class reset to primary_class
     const newPayload = {

@@ -48,6 +48,8 @@ const { run } = require("../../../config/sql/scripts/py_ef_banks_migration");
 // on the ships-sync DB race (2026-07-23).
 // ─────────────────────────────────────────────────────────────
 async function runInSchedulerContext(pool, fn) {
+  // A restore is rewriting the master database: skip this run.
+  if (require("../../../lib/maintenance").blocks(pool.getMasterDb())) return;
   const sessionContext = pool._getSessionContext
     ? pool._getSessionContext()
     : null;

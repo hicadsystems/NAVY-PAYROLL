@@ -145,6 +145,7 @@ const emolumentTicketsRoutes = require("../routes/user-dashboard/emolument/ticke
 const salaryscaleuploadRoutes = require("./file-upload-helper/salaryscaleupload");
 const personnelUploadRoutes = require("./file-upload-helper/personnelUpload");
 const paydedUploadRoutes = require("./file-upload-helper/paydedUpload");
+const variationUploadRoutes = require("./file-upload-helper/variationUpload");
 const inputDocumentationUploadRoutes = require("./file-upload-helper/inputDocumentationUpload");
 
 //Helpers
@@ -299,6 +300,7 @@ module.exports = (app) => {
   app.use("/api/v1", salaryscaleuploadRoutes);
   app.use("/batchpersonnel", personnelUploadRoutes);
   app.use("/batchpayded", paydedUploadRoutes);
+  app.use("/batchvariation", variationUploadRoutes);
   app.use("/batchdocumentation", inputDocumentationUploadRoutes);
 
   //helpers

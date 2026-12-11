@@ -6,7 +6,7 @@
        DELETE /system/control/:id           → delete cycle
        GET    /system/ships                 → ship list for dropdown
        POST   /admin/system/extend_cycle    → { control_id, new_enddate, notes? }
-       GET    /admin/sms-notify/status      → Termii settings + balance
+       GET    /admin/sms-notify/status      → Termii settings check
        POST   /admin/sms-notify/preview     → who gets the SMS, who is skipped
        POST   /admin/sms-notify/test        → one SMS to a number
        POST   /admin/sms-notify/send        → send to everyone yet to fill
@@ -1253,11 +1253,6 @@
     function fmtNum(n) {
       return Number(n || 0).toLocaleString("en-GB");
     }
-    function fmtBalance(b) {
-      if (!b || b.balance === null || b.balance === undefined) return "—";
-      const amt = Number(b.balance).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      return b.currency === "NGN" || !b.currency ? `₦${amt}` : `${b.currency} ${amt}`;
-    }
     function smsVal(id) {
       return document.getElementById(id).value;
     }
@@ -1329,10 +1324,7 @@
           d.channel === "dnd"
             ? "DND route"
             : '<span class="text-amber-700 font-semibold">Generic route: numbers on DND won\'t get it</span>';
-        const bal = d.balance
-          ? `Balance <strong>${esc(fmtBalance(d.balance))}</strong>`
-          : `<span class="text-red-600">Balance: ${esc(d.balanceError || "unavailable")}</span>`;
-        el.innerHTML = `Sender ID <strong>${esc(d.senderId)}</strong> · ${route} · ${bal}`;
+        el.innerHTML = `Sender ID <strong>${esc(d.senderId)}</strong> · ${route}`;
         if (d.channel !== "dnd") warnText = "Sending on the generic route: personnel whose numbers are on DND will not receive it.";
       }
       if (warn) {
@@ -1456,8 +1448,7 @@
                 <p class="text-lg font-black text-red-600 font-mono">${fmtNum(d.skippedCount)}</p></div>
             </div>
             ${reasons.length ? `<p class="text-xs text-navy/60">Skipped: ${esc(reasons.join(" · "))}</p>` : ""}
-            <p class="text-xs text-navy/60">SMS units: ${fmtNum(d.toSend)} × ${per} = <strong>${fmtNum(d.toSend * per)}</strong>${
-              smsStatus && smsStatus.balance ? ` · Balance ${esc(fmtBalance(smsStatus.balance))}` : ""}</p>
+            <p class="text-xs text-navy/60">SMS units: ${fmtNum(d.toSend)} × ${per} = <strong>${fmtNum(d.toSend * per)}</strong></p>
             ${d.skippedCount ? `<button onclick="smsDownloadSkipped()"
                 class="px-3 py-1 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer">
                 <i class="fas fa-download mr-1"></i>Download skipped list</button>` : ""}

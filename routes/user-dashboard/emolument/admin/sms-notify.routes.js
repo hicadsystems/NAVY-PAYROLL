@@ -6,7 +6,7 @@
  *
  * ─── ROUTE MAP ───────────────────────────────────────────────
  *
- *  GET  /admin/sms-notify/status            → Termii settings + balance
+ *  GET  /admin/sms-notify/status            → Termii settings check
  *  POST /admin/sms-notify/preview           → who gets it, who is skipped
  *       Body: { formtype: ALL|OFFICERS|RATINGS|TRAINING, ship?, message?,
  *               skipAlreadySent? (default true) }

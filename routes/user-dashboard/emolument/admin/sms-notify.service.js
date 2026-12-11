@@ -3,7 +3,7 @@
  *
  * "SMS personnel yet to fill" — Emolument Admin → Control System.
  *
- *   getStatus    Termii settings check + account balance
+ *   getStatus    Termii settings check (the account balance is not read)
  *   preview      who would get the SMS, who is skipped and why
  *   sendTest     one SMS to a number the admin types (logged as a test)
  *   startSend    log a batch, then send in the background, 100 numbers per
@@ -90,21 +90,29 @@ async function buildList({ formtype, ship }, message, skipAlreadySent) {
 
 async function getStatus() {
   const cfg = sms.configStatus();
-  let balance = null;
-  let balanceError = null;
-  if (cfg.missing.includes("TERMII_API_KEY")) {
-    balanceError = "TERMII_API_KEY is not set.";
-  } else {
-    try {
-      balance = await sms.getBalance();
-    } catch (err) {
-      balanceError = err.message;
-    }
+  return { success: true, data: { ...cfg, sending: [...running] } };
+}
+
+// ─────────────────────────────────────────────────────────────
+// AUDIT
+// ef_audit_logs.action is an ENUM (INSERT, UPDATE, DELETE, RESPONDED,
+// CLOSED), so the SMS event goes in new_values.event. A failed audit write
+// is logged and never stops or misreports a send: by then the SMS may
+// already be out.
+// ─────────────────────────────────────────────────────────────
+
+async function audit({ event, action, recordKey, newValues, performedBy, ip }) {
+  try {
+    await repo.insertAuditLog({
+      action,
+      recordKey,
+      newValues: { event, ...newValues },
+      performedBy,
+      ipAddress: ip,
+    });
+  } catch (err) {
+    console.error(`⚠️  SMS audit log (${event}, batch ${recordKey}) not written:`, err.message);
   }
-  return {
-    success: true,
-    data: { ...cfg, balance, balanceError, sending: [...running] },
-  };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -173,22 +181,9 @@ async function sendTest(body, performedBy, ip) {
   ]);
   const [rcpt] = await repo.getPendingRecipients(batchId, 1);
 
+  let res;
   try {
-    const res = await sms.sendOne({ to: phone.phone, sms: message });
-    await repo.markRecipients([rcpt.id], { status: "SENT", messageId: res.messageId });
-    await repo.refreshBatch(batchId, { status: "DONE", completed: true });
-    await repo.insertAuditLog({
-      action: "SMS_TEST",
-      recordKey: String(batchId),
-      newValues: { to: util.localFormat(phone.phone), smsCount: info.smsCount },
-      performedBy,
-      ipAddress: ip,
-    });
-    return {
-      success: true,
-      message: `Test SMS sent to ${util.localFormat(phone.phone)}.`,
-      data: { batchId, messageId: res.messageId, balance: res.balance },
-    };
+    res = await sms.sendOne({ to: phone.phone, sms: message });
   } catch (err) {
     await repo.markRecipients([rcpt.id], { status: "FAILED", reason: err.message });
     await repo.refreshBatch(batchId, {
@@ -198,6 +193,27 @@ async function sendTest(body, performedBy, ip) {
     });
     return fail(502, err.message);
   }
+
+  // Termii has accepted it: from here nothing may turn this into a failure.
+  try {
+    await repo.markRecipients([rcpt.id], { status: "SENT", messageId: res.messageId });
+    await repo.refreshBatch(batchId, { status: "DONE", completed: true });
+  } catch (err) {
+    console.error(`⚠️  SMS test batch ${batchId}: sent, but not recorded:`, err.message);
+  }
+  await audit({
+    event: "SMS_TEST",
+    action: "INSERT",
+    recordKey: String(batchId),
+    newValues: { to: util.localFormat(phone.phone), smsCount: info.smsCount },
+    performedBy,
+    ip,
+  });
+  return {
+    success: true,
+    message: `Test SMS sent to ${util.localFormat(phone.phone)}.`,
+    data: { batchId, messageId: res.messageId },
+  };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -258,8 +274,9 @@ async function startSend(body, performedBy, ip) {
     throw err;
   }
 
-  await repo.insertAuditLog({
-    action: "SMS_SEND",
+  await audit({
+    event: "SMS_SEND",
+    action: "INSERT",
     recordKey: String(batchId),
     newValues: {
       formtype: f.formtype,
@@ -271,7 +288,7 @@ async function startSend(body, performedBy, ip) {
       channel: cfg.channel,
     },
     performedBy,
-    ipAddress: ip,
+    ip,
   });
 
   runDetached(`SMS batch ${batchId}`, () => processBatch(batchId, message));
@@ -363,12 +380,13 @@ async function retryBatch(batchId, performedBy, ip) {
   const pending = Number(refreshed.pending_count) || 0;
   if (!pending) return fail(400, "Nothing left to send in this batch.");
 
-  await repo.insertAuditLog({
-    action: "SMS_RETRY",
+  await audit({
+    event: "SMS_RETRY",
+    action: "UPDATE",
     recordKey: String(batchId),
     newValues: { requeued, pending },
     performedBy,
-    ipAddress: ip,
+    ip,
   });
 
   running.add(batchId);

@@ -12,9 +12,12 @@
  *   updateControlRow      → edit an existing cycle row
  *   deleteControlRow      → remove a cycle row
  *   resolveEffectiveStatus → check open/close state for a ship + formtype
+ *
+ * Open / Reopen rules and the "Not filled only" audience: see cycle-rules.js.
  */
 
 const repo = require("./system.repository");
+const { normalizeAudience, checkCycleRules } = require("./cycle-rules");
 
 const VALID_STATUSES = ["Open", "Reopen", "Close"];
 const VALID_FORMTYPES = ["ALL", "OFFICERS", "RATINGS", "TRAINING"];
@@ -39,6 +42,7 @@ function validatePayload({
   startdate,
   enddate,
   status,
+  audience,
 }) {
   if (!processingyear || !YEAR_RE.test(String(processingyear))) {
     return "processingyear must be a 4-digit year.";
@@ -55,7 +59,22 @@ function validatePayload({
   if (formtype && !VALID_FORMTYPES.includes(formtype)) {
     return `formtype must be one of: ${VALID_FORMTYPES.join(", ")}.`;
   }
+  if (normalizeAudience(status || "Open", audience) === null) {
+    return "audience must be ALL or NOT_FILLED.";
+  }
   return null;
+}
+
+// Open once per year, Reopen only a year already opened, never an older year.
+async function cycleRuleError({ status, processingyear }, existing) {
+  const rows = await repo.getAllControlRows();
+  const otherRows = existing ? rows.filter((r) => r.Id !== existing.Id) : rows;
+  return checkCycleRules({
+    status: status || "Open",
+    processingyear,
+    existing,
+    otherRows,
+  });
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -85,8 +104,12 @@ async function createControlRow(payload, performedBy, ip) {
   const err = validatePayload(payload);
   if (err) return fail(400, err);
 
+  const ruleErr = await cycleRuleError(payload, null);
+  if (ruleErr) return fail(409, ruleErr);
+
   const { processingyear, ship, formtype, startdate, enddate, status, notes } =
     payload;
+  const audience = normalizeAudience(status || "Open", payload.audience);
 
   const insertId = await repo.createControlRow({
     processingyear,
@@ -95,6 +118,7 @@ async function createControlRow(payload, performedBy, ip) {
     startdate,
     enddate,
     status: status || "Open",
+    audience,
     notes: notes || null,
     createdby: performedBy,
   });
@@ -111,6 +135,7 @@ async function createControlRow(payload, performedBy, ip) {
       startdate,
       enddate,
       status,
+      audience,
       notes,
     },
     performedBy,
@@ -132,8 +157,12 @@ async function updateControlRow(id, payload, performedBy, ip) {
   const err = validatePayload(payload);
   if (err) return fail(400, err);
 
+  const ruleErr = await cycleRuleError(payload, existing);
+  if (ruleErr) return fail(409, ruleErr);
+
   const { processingyear, ship, formtype, startdate, enddate, status, notes } =
     payload;
+  const audience = normalizeAudience(status || "Open", payload.audience);
 
   const changed = await repo.updateControlRow(id, {
     processingyear,
@@ -142,6 +171,7 @@ async function updateControlRow(id, payload, performedBy, ip) {
     startdate,
     enddate,
     status: status || "Open",
+    audience,
     notes: notes || null,
     updatedby: performedBy,
   });
@@ -160,6 +190,7 @@ async function updateControlRow(id, payload, performedBy, ip) {
       startdate,
       enddate,
       status,
+      audience,
       notes,
     },
     performedBy,
@@ -200,6 +231,7 @@ async function deleteControlRow(id, performedBy, ip) {
 //
 // Returns:
 //   { isOpen: true,  row: <winning ef_control row> }
+//   row.audience: 'ALL' | 'NOT_FILLED' (who may fill while it is open)
 //   { isOpen: false, row: <winning ef_control row> | null }
 // ─────────────────────────────────────────────────────────────
 

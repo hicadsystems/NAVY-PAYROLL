@@ -29,11 +29,19 @@ async function getSystemInfo() {
   return rows[0] || null;
 }
 
+// The year forms are filed under. Must match the year the scheduler treats
+// as current (newest Open/Reopen year — see archivePreviousCycleIfNeeded),
+// otherwise a submission is filed under the wrong year and gets reset.
+// The old query took an arbitrary row (DISTINCT … LIMIT 1, no ORDER BY).
 async function getProcessingYear(isTraining = false) {
   pool.useDatabase(DB());
   const where = isTraining ? `WHERE ship = 'All'` : "";
   const [rows] = await pool.query(
-    `SELECT DISTINCT processingyear FROM ef_control ${where} LIMIT 1`,
+    `SELECT processingyear FROM ef_control ${where}
+     ORDER BY (status IN ('Open', 'Reopen')) DESC,
+              processingyear DESC,
+              Id DESC
+     LIMIT 1`,
   );
   return rows[0]?.processingyear || null;
 }

@@ -139,12 +139,25 @@ router.get("/:id", requireAnyEmolRole, async (req, res) => {
 //   startdate       string  required   ISO datetime
 //   enddate         string  required   ISO datetime
 //   status          string  optional   Open|Reopen|Close (default "Open")
+//   audience        string  optional   ALL|NOT_FILLED (default "ALL");
+//                                      NOT_FILLED is kept for Reopen only
 //   notes           string  optional
+//
+// 409 when the cycle rules refuse it (see cycle-rules.js): a year opens
+// once, later windows for it are Reopen, older years can't be opened.
 // ─────────────────────────────────────────────────────────────
 
 router.post("/", requireEmolRole("EMOL_ADMIN"), async (req, res) => {
-  const { processingyear, ship, formtype, startdate, enddate, status, notes } =
-    req.body;
+  const {
+    processingyear,
+    ship,
+    formtype,
+    startdate,
+    enddate,
+    status,
+    audience,
+    notes,
+  } = req.body;
 
   if (!processingyear || !startdate || !enddate) {
     return res
@@ -154,7 +167,16 @@ router.post("/", requireEmolRole("EMOL_ADMIN"), async (req, res) => {
 
   try {
     const result = await controlService.createControlRow(
-      { processingyear, ship, formtype, startdate, enddate, status, notes },
+      {
+        processingyear,
+        ship,
+        formtype,
+        startdate,
+        enddate,
+        status,
+        audience,
+        notes,
+      },
       req.user_id,
       req.ip,
     );
@@ -181,8 +203,16 @@ router.put("/:id", requireEmolRole("EMOL_ADMIN"), async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: "Invalid control row ID." });
 
-  const { processingyear, ship, formtype, startdate, enddate, status, notes } =
-    req.body;
+  const {
+    processingyear,
+    ship,
+    formtype,
+    startdate,
+    enddate,
+    status,
+    audience,
+    notes,
+  } = req.body;
 
   if (!processingyear || !startdate || !enddate) {
     return res
@@ -193,7 +223,16 @@ router.put("/:id", requireEmolRole("EMOL_ADMIN"), async (req, res) => {
   try {
     const result = await controlService.updateControlRow(
       id,
-      { processingyear, ship, formtype, startdate, enddate, status, notes },
+      {
+        processingyear,
+        ship,
+        formtype,
+        startdate,
+        enddate,
+        status,
+        audience,
+        notes,
+      },
       req.user_id,
       req.ip,
     );

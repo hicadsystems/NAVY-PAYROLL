@@ -247,14 +247,15 @@
     backdrop-filter: blur(3px);
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    /* top: clear the site header (48px) that sits over this frame */
+    padding: 60px 1rem 1rem;
   " onclick="if (event.target === this) sysCloseModal();">
   <div style="
       background: #fff;
       border-radius: 1rem;
       width: 100%;
       max-width: 540px;
-      max-height: 92vh;
+      max-height: calc(100vh - 76px);
       overflow-y: auto;
       box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
       animation: sys-pop 0.17s ease;
@@ -415,7 +416,7 @@
     backdrop-filter: blur(4px);
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: 60px 1rem 1rem;
   " onclick="if (event.target === this) sysCloseConfirm();">
   <div style="
       background: #fff;
@@ -460,14 +461,15 @@
     backdrop-filter: blur(3px);
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    /* top: clear the site header (48px) that sits over this frame */
+    padding: 60px 1rem 1rem;
   " onclick="if (event.target === this) smsClose();">
   <div style="
       background: #fff;
       border-radius: 1rem;
       width: 100%;
       max-width: 760px;
-      max-height: 92vh;
+      max-height: calc(100vh - 76px);
       display: flex;
       flex-direction: column;
       box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
@@ -601,7 +603,7 @@
     backdrop-filter: blur(4px);
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: 60px 1rem 1rem;
   " onclick="if (event.target === this) smsCloseConfirm();">
   <div style="
       background: #fff;

@@ -13,7 +13,8 @@
  * Termii endpoints used:
  *   POST /api/sms/send        one number
  *   POST /api/sms/send/bulk   up to 100 numbers, same text
- *   GET  /api/get-balance     account balance
+ *
+ * The account balance is not read or passed on.
  *
  * Numbers go to Termii in international format without "+": 2348031234567.
  * The API key is never logged.
@@ -145,7 +146,7 @@ class TermiiSmsProvider {
   /**
    * Send one SMS.
    * @param {{ to: string, sms: string }} msg
-   * @returns {Promise<{ messageId: string|null, balance: any, raw: object }>}
+   * @returns {Promise<{ messageId: string|null }>}
    */
   async sendOne({ to, sms }) {
     const data = await this._request(
@@ -155,15 +156,13 @@ class TermiiSmsProvider {
     );
     return {
       messageId: data.message_id_str || data.message_id || null,
-      balance: data.balance ?? null,
-      raw: data,
     };
   }
 
   /**
    * Send the same SMS to up to 100 numbers.
    * @param {{ to: string[], sms: string }} msg
-   * @returns {Promise<{ messageId: string|null, balance: any, raw: object }>}
+   * @returns {Promise<{ messageId: string|null }>}
    */
   async sendBulk({ to, sms }) {
     if (!Array.isArray(to) || to.length === 0)
@@ -179,19 +178,7 @@ class TermiiSmsProvider {
     );
     return {
       messageId: data.message_id_str || data.message_id || null,
-      balance: data.balance ?? null,
-      raw: data,
     };
-  }
-
-  /** @returns {Promise<{ balance: any, currency: string|null }>} */
-  async getBalance() {
-    if (!this.apiKey) throw new TermiiSmsError("TERMII_API_KEY is not set.");
-    const data = await this._request(
-      "GET",
-      `/api/get-balance?api_key=${encodeURIComponent(this.apiKey)}`,
-    );
-    return { balance: data.balance ?? null, currency: data.currency || null };
   }
 }
 

@@ -6,6 +6,12 @@
        DELETE /system/control/:id           → delete cycle
        GET    /system/ships                 → ship list for dropdown
        POST   /admin/system/extend_cycle    → { control_id, new_enddate, notes? }
+       GET    /admin/sms-notify/status      → Termii settings + balance
+       POST   /admin/sms-notify/preview     → who gets the SMS, who is skipped
+       POST   /admin/sms-notify/test        → one SMS to a number
+       POST   /admin/sms-notify/send        → send to everyone yet to fill
+       GET    /admin/sms-notify/batches[/:id]      → history / one send
+       POST   /admin/sms-notify/batches/:id/retry  → resend failed / unsent
 -->
 
 <div class="p-2 md:p-4 lg:p-6">
@@ -147,6 +153,34 @@
   </div>
   <!-- /main card -->
 
+  <!-- SMS personnel yet to fill -->
+  <div class="bg-white/60 rounded-xl border border-amber-100 shadow mb-4">
+    <div class="flex items-center justify-between p-4 flex-wrap gap-2">
+      <div>
+        <h3 class="font-bold text-navy text-sm uppercase tracking-wide">
+          <i class="fas fa-sms mr-1"></i>SMS personnel yet to fill
+        </h3>
+        <p class="text-xs text-navy/40 mt-0.5">
+          Text everyone who has not filled the form (Termii). The list is read
+          live when you send.
+        </p>
+        <p id="sms-card-status" class="text-xs text-navy/50 mt-1">
+          <i class="fas fa-spinner fa-spin mr-1"></i>Checking Termii…
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="smsOpen('history')"
+          class="px-3 py-1.5 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer transition-colors">
+          <i class="fas fa-history mr-1"></i>History
+        </button>
+        <button onclick="smsOpen('send')"
+          class="px-3 py-1.5 bg-navy text-white text-xs font-bold rounded-lg hover:bg-blue-800 cursor-pointer border-none transition-colors">
+          <i class="fas fa-paper-plane mr-1"></i>Compose SMS
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Danger zone — extend cycle -->
   <div class="bg-red-50 border border-red-200 rounded-xl p-4">
     <div class="flex items-center gap-2 mb-3">
@@ -265,7 +299,7 @@
           <div>
             <label class="block text-xs font-bold text-navy/60 uppercase tracking-wide mb-1">Year <span
                 class="text-red-500">*</span></label>
-            <input type="number" id="sys-f-year" placeholder="e.g. 2026" min="2000" max="2099"
+            <input type="number" id="sys-f-year" placeholder="e.g. 2026" min="2000" max="2099" oninput="sysRuleHint()"
               class="w-full border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white/80 focus:outline-none focus:border-navy" />
             <p id="sys-err-year" class="hidden text-xs text-red-500 mt-1">
               Enter a valid 4-digit year.
@@ -290,7 +324,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-navy/60 uppercase tracking-wide mb-1">Status</label>
-            <select id="sys-f-status"
+            <select id="sys-f-status" onchange="sysOnStatusChange()"
               class="w-full border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white/80 focus:outline-none">
               <option value="Open">Open</option>
               <option value="Reopen">Reopen</option>
@@ -305,6 +339,19 @@
               </span>
             </div>
           </div>
+          <div id="sys-aud-wrap" class="hidden sm:col-span-2">
+            <label class="block text-xs font-bold text-navy/60 uppercase tracking-wide mb-1">Who can fill</label>
+            <select id="sys-f-audience"
+              class="w-full border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white/80 focus:outline-none">
+              <option value="ALL">All (normal rules)</option>
+              <option value="NOT_FILLED">Not filled only</option>
+            </select>
+            <p class="text-xs text-navy/40 mt-1">
+              Not filled only: personnel who have already submitted are told
+              this reopening is not for them.
+            </p>
+          </div>
+          <p id="sys-rule-hint" class="hidden sm:col-span-2 text-xs font-semibold rounded-lg px-3 py-2 bg-red-50 text-red-600"></p>
         </div>
       </div>
 
@@ -397,6 +444,187 @@
         <button onclick="sysDoDelete()"
           class="flex-1 py-2.5 bg-red-500 text-white text-sm font-bold rounded-lg hover:bg-red-600 cursor-pointer border-none">
           <i class="fas fa-trash-alt mr-1.5"></i>Delete
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SMS PERSONNEL YET TO FILL — window ═════════════════ -->
+<div id="sms-modal" style="
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px);
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  " onclick="if (event.target === this) smsClose();">
+  <div style="
+      background: #fff;
+      border-radius: 1rem;
+      width: 100%;
+      max-width: 760px;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+      animation: sys-pop 0.17s ease;
+    ">
+    <!-- header -->
+    <div class="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-lg bg-navy flex items-center justify-center flex-shrink-0">
+          <i class="fas fa-sms text-white" style="font-size: 11px"></i>
+        </div>
+        <h2 class="text-sm font-black text-navy uppercase tracking-wide">SMS personnel yet to fill</h2>
+      </div>
+      <button onclick="smsClose()"
+        class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-400 cursor-pointer border-none bg-transparent text-lg leading-none">
+        ✕
+      </button>
+    </div>
+    <!-- tabs -->
+    <div class="flex gap-2 px-5 pt-3 border-b border-slate-100">
+      <button id="sms-tab-send" onclick="smsTab('send')"
+        class="px-3 py-1.5 text-xs font-bold cursor-pointer border-none bg-transparent" style="border-bottom:2px solid transparent">
+        <i class="fas fa-paper-plane mr-1"></i>Send
+      </button>
+      <button id="sms-tab-history" onclick="smsTab('history')"
+        class="px-3 py-1.5 text-xs font-bold cursor-pointer border-none bg-transparent" style="border-bottom:2px solid transparent">
+        <i class="fas fa-history mr-1"></i>History
+      </button>
+    </div>
+
+    <div style="overflow-y: auto; flex: 1 1 auto;">
+      <!-- ── SEND ─────────────────────────────── -->
+      <div id="sms-pane-send" class="px-5 py-4 space-y-4">
+        <div id="sms-setup-warn" class="hidden text-xs font-semibold rounded-lg px-3 py-2 bg-red-50 text-red-600"></div>
+
+        <div>
+          <p class="text-xs font-black text-navy/40 uppercase tracking-widest mb-3">Who</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-navy/60 uppercase tracking-wide mb-1">Personnel</label>
+              <select id="sms-f-type" onchange="smsDirty()"
+                class="w-full border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white/80 focus:outline-none">
+                <option value="ALL">All personnel</option>
+                <option value="OFFICERS">Officers</option>
+                <option value="RATINGS">Ratings</option>
+                <option value="TRAINING">Trainees</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-navy/60 uppercase tracking-wide mb-1">Ship</label>
+              <select id="sms-f-ship" onchange="smsDirty()"
+                class="w-full border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white/80 focus:outline-none">
+                <option value="">All ships</option>
+              </select>
+            </div>
+          </div>
+          <p class="text-xs text-navy/40 mt-2">
+            Only personnel who have not filled the form: no submission yet and
+            not confirmed. A rejected form counts as not filled.
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-navy/60 uppercase tracking-wide mb-1">Message</label>
+          <textarea id="sms-f-msg" rows="4" oninput="smsDirty()" placeholder="Type the SMS…"
+            class="w-full border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white/80 focus:outline-none resize-none"></textarea>
+          <div class="flex items-center justify-between gap-2 flex-wrap mt-1">
+            <span id="sms-count" class="text-xs text-navy/50 font-mono">0 characters</span>
+            <span class="text-xs text-navy/40">160 characters = 1 SMS. Curly quotes and dashes become plain ones.</span>
+          </div>
+          <p id="sms-msg-warn" class="hidden text-xs font-semibold text-red-600 mt-1"></p>
+          <label class="flex items-center gap-2 mt-2 text-xs text-navy/70 cursor-pointer">
+            <input type="checkbox" id="sms-f-skip" checked onchange="smsDirty()" />
+            Skip personnel who already received this exact message
+          </label>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="sms-preview-btn" onclick="smsPreview()"
+            class="px-4 py-2 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer transition-colors">
+            <i class="fas fa-search mr-1"></i>Preview list
+          </button>
+          <span class="text-xs text-navy/40">Shows how many will get it and who is skipped.</span>
+        </div>
+
+        <div id="sms-preview" class="hidden bg-white border border-amber-100 rounded-xl p-3 space-y-2"></div>
+
+        <div class="bg-white border border-amber-100 rounded-xl p-3">
+          <p class="text-xs font-bold text-navy/60 uppercase tracking-wide mb-2">Send a test first</p>
+          <div class="flex gap-2 flex-wrap items-center">
+            <input id="sms-test-phone" type="tel" placeholder="e.g. 08031234567"
+              class="flex-1 min-w-[160px] border border-amber-100 rounded-lg px-3 py-2 text-sm text-navy bg-white focus:outline-none" />
+            <button id="sms-test-btn" onclick="smsSendTest()"
+              class="px-4 py-2 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer transition-colors">
+              <i class="fas fa-vial mr-1"></i>Send test
+            </button>
+          </div>
+          <p id="sms-test-msg" class="hidden text-xs font-semibold rounded-lg px-3 py-2 mt-2"></p>
+        </div>
+
+        <div id="sms-progress" class="hidden bg-white border border-amber-100 rounded-xl p-3"></div>
+      </div>
+
+      <!-- ── HISTORY ──────────────────────────── -->
+      <div id="sms-pane-history" class="hidden px-5 py-4">
+        <div id="sms-history"></div>
+      </div>
+    </div>
+
+    <!-- footer -->
+    <div id="sms-footer" class="flex items-center justify-end gap-2 px-5 py-4 border-t border-slate-100 bg-slate-50/60 rounded-b-2xl">
+      <button onclick="smsClose()"
+        class="px-4 py-2 border border-amber-100 text-navy/60 text-sm font-bold rounded-lg bg-white hover:bg-amber-50 cursor-pointer transition-colors">
+        Close
+      </button>
+      <button id="sms-send-btn" onclick="smsAskSend()" disabled
+        class="px-5 py-2 bg-navy text-white text-sm font-bold rounded-lg hover:bg-blue-800 cursor-pointer border-none transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+        <i class="fas fa-paper-plane mr-1.5"></i>Preview first
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SMS — confirm send / offer after reopen ════════════ -->
+<div id="sms-confirm" style="
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  " onclick="if (event.target === this) smsCloseConfirm();">
+  <div style="
+      background: #fff;
+      border-radius: 1rem;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+      animation: sys-pop 0.16s ease;
+    ">
+    <div class="px-6 py-6 text-center">
+      <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-4">
+        <i class="fas fa-paper-plane text-navy text-lg"></i>
+      </div>
+      <h3 id="sms-confirm-title" class="text-base font-black text-navy mb-2"></h3>
+      <div id="sms-confirm-body" class="text-sm text-navy/60 mb-5 leading-relaxed"></div>
+      <div class="flex gap-2">
+        <button id="sms-confirm-no" onclick="smsCloseConfirm()"
+          class="flex-1 py-2.5 border border-slate-200 text-slate-600 text-sm font-bold rounded-lg hover:bg-slate-50 cursor-pointer bg-white">
+          Cancel
+        </button>
+        <button id="sms-confirm-yes"
+          class="flex-1 py-2.5 bg-navy text-white text-sm font-bold rounded-lg hover:bg-blue-800 cursor-pointer border-none">
+          Send
         </button>
       </div>
     </div>
@@ -542,6 +770,7 @@
           )
           .join("");
       sel.value = prev || "All";
+      populateSmsShips();
     }
 
     function updateStats() {
@@ -674,7 +903,9 @@
         <td class="py-2 px-3">${typeBadge(c.formtype)}</td>
         <td class="py-2 px-3 text-xs text-navy/50 font-mono hidden md:table-cell">${fmtDate(c.startdate)}</td>
         <td class="py-2 px-3 text-xs text-navy/50 font-mono hidden md:table-cell">${fmtDate(c.enddate)}</td>
-        <td class="py-2 px-3">${statusBadge(c.status)}</td>
+        <td class="py-2 px-3">${statusBadge(c.status)}${c.status === "Reopen" && c.audience === "NOT_FILLED"
+            ? ' <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 whitespace-nowrap">Not filled only</span>'
+            : ""}</td>
         <td class="py-2 px-3 text-xs text-navy/40 max-w-[140px] truncate hidden lg:table-cell"
           title="${esc(c.notes || "")}">
           ${c.notes ? esc(c.notes) : '<span class="opacity-30">—</span>'}
@@ -722,14 +953,19 @@
       document.getElementById("sys-save-btn").innerHTML =
         `<i class="fas fa-save mr-1.5"></i>${isEdit ? "Update" : "Save"} Cycle`;
 
+      // New rows default to the latest cycle year, not the calendar year:
+      // a window for an older year would reset everyone's form.
       document.getElementById("sys-f-year").value =
-        c?.processingyear || new Date().getFullYear();
+        c?.processingyear || latestCycleYear() || new Date().getFullYear();
       document.getElementById("sys-f-ship").value = c?.ship || "All";
       document.getElementById("sys-f-type").value = c?.formtype || "ALL";
       document.getElementById("sys-f-status").value = c?.status || "Open";
       document.getElementById("sys-f-start").value = toLocalDT(c?.startdate);
       document.getElementById("sys-f-end").value = toLocalDT(c?.enddate);
       document.getElementById("sys-f-notes").value = c?.notes || "";
+      document.getElementById("sys-f-audience").value =
+        c?.audience === "NOT_FILLED" ? "NOT_FILLED" : "ALL";
+      sysOnStatusChange();
 
       const metaEl = document.getElementById("sys-modal-meta");
       if (isEdit && c) {
@@ -747,6 +983,49 @@
       const modal = document.getElementById("sys-modal");
       modal.style.display = "flex";
       setTimeout(() => document.getElementById("sys-f-year").focus(), 200);
+    };
+
+    function latestCycleYear(exceptId) {
+      const ys = allCycles
+        .filter((c) => c.Id !== exceptId)
+        .map((c) => Number(c.processingyear))
+        .filter((y) => Number.isFinite(y) && y > 0);
+      return ys.length ? Math.max(...ys) : null;
+    }
+
+    // Same rules the server applies (cycle-rules.js); shown as a hint only.
+    function cycleRuleText(status, year) {
+      if (status !== "Open" && status !== "Reopen") return "";
+      const y = Number(year);
+      if (!y) return "";
+      const others = allCycles.filter((c) => c.Id !== editingId);
+      const latest = latestCycleYear(editingId);
+      if (latest && y < latest)
+        return `${y} is older than the current cycle ${latest}. Only the latest cycle can be opened or reopened.`;
+      const editing = editingId !== null ? allCycles.find((c) => c.Id === editingId) : null;
+      const sameYear = editing && Number(editing.processingyear) === y;
+      const seen = sameYear || others.some((c) => Number(c.processingyear) === y);
+      if (status === "Open" && seen && !(sameYear && editing.status === "Open"))
+        return `${y} has already been opened. A cycle year opens once — choose Reopen.`;
+      if (status === "Reopen" && !seen)
+        return `${y} has never been opened, so it can't be reopened. Check the year.`;
+      return "";
+    }
+
+    window.sysRuleHint = function () {
+      const el = document.getElementById("sys-rule-hint");
+      const text = cycleRuleText(
+        document.getElementById("sys-f-status").value,
+        document.getElementById("sys-f-year").value,
+      );
+      el.textContent = text;
+      el.classList.toggle("hidden", !text);
+    };
+
+    window.sysOnStatusChange = function () {
+      const isReopen = document.getElementById("sys-f-status").value === "Reopen";
+      document.getElementById("sys-aud-wrap").classList.toggle("hidden", !isReopen);
+      sysRuleHint();
     };
 
     window.sysCloseModal = function () {
@@ -792,6 +1071,10 @@
         enddate: end,
         notes: document.getElementById("sys-f-notes").value.trim(),
       };
+      payload.audience =
+        payload.status === "Reopen"
+          ? document.getElementById("sys-f-audience").value
+          : "ALL";
 
       const btn = document.getElementById("sys-save-btn");
       btn.disabled = true;
@@ -815,6 +1098,8 @@
           sysApplyFilters();
           sysCloseModal();
           toast(isEdit ? "Cycle updated." : "Cycle created.", true);
+          if (payload.status === "Reopen" && payload.audience === "NOT_FILLED")
+            smsAskAfterReopen(payload);
         })
         .catch((err) => toast(err?.error || "Failed to save.", false))
         .finally(() => {
@@ -921,11 +1206,574 @@
         });
     };
 
+    /* ── SMS personnel yet to fill ────────────────────── */
+    // Text helpers mirror routes/.../sms-notify.util.js so the counter here
+    // matches what the server sends.
+    const SMS_GSM = new Set(
+      ("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?" +
+        "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà").split(""),
+    );
+    const SMS_GSM_EXT = new Set("^{}\\[~]|€".split(""));
+    const SMS_MAX = 3;
+    const SMS_TYPE_LABEL = { ALL: "All personnel", OFFICERS: "Officers", RATINGS: "Ratings", TRAINING: "Trainees" };
+
+    let smsPreviewKey = null;
+    let smsPreviewData = null;
+    let smsStatus = null;
+    let smsPollTimer = null;
+    let smsWatching = null;
+    let smsDetail = null;
+
+    function smsNormalize(t) {
+      return String(t ?? "")
+        .replace(/\r\n?/g, "\n")
+        .replace(/[‘’‚‛′`´]/g, "'")
+        .replace(/[“”„‟″]/g, '"')
+        .replace(/[‐-―−]/g, "-")
+        .replace(/…/g, "...")
+        .replace(/[  -   　\t]/g, " ")
+        .replace(/[​-‍﻿]/g, "")
+        .replace(/[ ]+\n/g, "\n")
+        .trim();
+    }
+    function smsInfo(t) {
+      let units = 0;
+      const bad = new Set();
+      const chars = [...t];
+      chars.forEach((ch) => {
+        if (SMS_GSM.has(ch)) units += 1;
+        else if (SMS_GSM_EXT.has(ch)) units += 2;
+        else { bad.add(ch); units += 1; }
+      });
+      const count = units === 0 ? 0 : units <= 160 ? 1 : Math.ceil(units / 153);
+      return { chars: chars.length, units, count, bad: [...bad], tooLong: count > SMS_MAX };
+    }
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString("en-GB");
+    }
+    function fmtBalance(b) {
+      if (!b || b.balance === null || b.balance === undefined) return "—";
+      const amt = Number(b.balance).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return b.currency === "NGN" || !b.currency ? `₦${amt}` : `${b.currency} ${amt}`;
+    }
+    function smsVal(id) {
+      return document.getElementById(id).value;
+    }
+    function smsKey() {
+      return JSON.stringify([
+        smsVal("sms-f-type"),
+        smsVal("sms-f-ship"),
+        smsNormalize(smsVal("sms-f-msg")),
+        document.getElementById("sms-f-skip").checked,
+      ]);
+    }
+    function smsMapType(ft) {
+      const t = String(ft || "ALL").toUpperCase();
+      if (t === "TRAINEES") return "TRAINING";
+      return SMS_TYPE_LABEL[t] ? t : "ALL";
+    }
+    function csvDownload(filename, header, rows) {
+      const cell = (v) => {
+        let s = String(v ?? "");
+        if (/^[=+\-@]/.test(s)) s = "'" + s; // keep spreadsheets from running it
+        return `"${s.replace(/"/g, '""')}"`;
+      };
+      const text = [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+      const blob = new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+
+    function populateSmsShips() {
+      const sel = document.getElementById("sms-f-ship");
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML =
+        '<option value="">All ships</option>' +
+        ships.map((s) => `<option value="${esc(s.shipName)}">${esc(s.shipName)}</option>`).join("");
+      sel.value = prev || "";
+    }
+
+    /* status: card line + warning in the window */
+    function smsLoadStatus() {
+      return api("/admin/sms-notify/status")
+        .then((d) => {
+          smsStatus = d;
+          smsRenderStatus();
+          return d;
+        })
+        .catch((err) => {
+          smsStatus = null;
+          const el = document.getElementById("sms-card-status");
+          if (el)
+            el.innerHTML = `<span class="text-red-600 font-semibold">Could not check Termii: ${esc(err?.error || "connection failed")}</span>`;
+        });
+    }
+    function smsRenderStatus() {
+      const d = smsStatus;
+      const el = document.getElementById("sms-card-status");
+      const warn = document.getElementById("sms-setup-warn");
+      if (!d || !el) return;
+      let warnText = "";
+      if (!d.ready) {
+        el.innerHTML = `<span class="text-red-600 font-semibold"><i class="fas fa-exclamation-circle mr-1"></i>Not set up on the server: ${esc(d.missing.join(", "))}</span>`;
+        warnText = `SMS can't be sent until the server has: ${d.missing.join(", ")}. Preview still works.`;
+      } else {
+        const route =
+          d.channel === "dnd"
+            ? "DND route"
+            : '<span class="text-amber-700 font-semibold">Generic route: numbers on DND won\'t get it</span>';
+        const bal = d.balance
+          ? `Balance <strong>${esc(fmtBalance(d.balance))}</strong>`
+          : `<span class="text-red-600">Balance: ${esc(d.balanceError || "unavailable")}</span>`;
+        el.innerHTML = `Sender ID <strong>${esc(d.senderId)}</strong> · ${route} · ${bal}`;
+        if (d.channel !== "dnd") warnText = "Sending on the generic route: personnel whose numbers are on DND will not receive it.";
+      }
+      if (warn) {
+        warn.textContent = warnText;
+        warn.classList.toggle("hidden", !warnText);
+      }
+      smsUpdateSendBtn();
+    }
+
+    /* open / close / tabs */
+    window.smsOpen = function (tab, prefill) {
+      populateSmsShips();
+      if (prefill) {
+        document.getElementById("sms-f-type").value = smsMapType(prefill.formtype);
+        document.getElementById("sms-f-ship").value =
+          prefill.ship && prefill.ship !== "All" ? prefill.ship : "";
+      }
+      document.getElementById("sms-modal").style.display = "flex";
+      smsDirty();
+      smsTab(tab || "send");
+      smsLoadStatus().then((d) => {
+        // A send still running (e.g. the window was closed): show its progress.
+        if (d && d.sending && d.sending.length && !smsWatching) smsWatch(d.sending[0]);
+      });
+    };
+    window.smsClose = function () {
+      document.getElementById("sms-modal").style.display = "none";
+      clearTimeout(smsPollTimer);
+      smsPollTimer = null;
+      smsWatching = null;
+      smsLoadStatus();
+    };
+    let smsHistSeq = 0; // only the latest history request may render
+
+    window.smsTab = function (tab, keepView) {
+      ["send", "history"].forEach((t) => {
+        const on = t === tab;
+        document.getElementById("sms-pane-" + t).classList.toggle("hidden", !on);
+        const b = document.getElementById("sms-tab-" + t);
+        b.style.borderBottomColor = on ? "#1e40af" : "transparent";
+        b.style.color = on ? "#1e40af" : "rgba(30,64,175,0.4)";
+      });
+      document.getElementById("sms-footer").style.display = tab === "send" ? "" : "none";
+      if (tab === "send") smsHistSeq++;
+      if (tab === "history" && !keepView) {
+        smsDetail = null;
+        smsLoadHistory();
+      }
+    };
+
+    /* message counter + "preview is out of date" */
+    window.smsDirty = function () {
+      const msg = smsNormalize(smsVal("sms-f-msg"));
+      const info = smsInfo(msg);
+      document.getElementById("sms-count").textContent =
+        `${fmtNum(info.chars)} characters · ${info.count || 0} SMS per person`;
+      const warn = document.getElementById("sms-msg-warn");
+      let w = "";
+      if (info.bad.length) w = `Remove these characters — plain SMS can't carry them: ${info.bad.map((c) => `"${c}"`).join(" ")}`;
+      else if (info.tooLong) w = `Too long: keep it within ${SMS_MAX} SMS (${SMS_MAX * 153} characters).`;
+      warn.textContent = w;
+      warn.classList.toggle("hidden", !w);
+      smsUpdateSendBtn();
+    };
+    function smsMessageOk() {
+      const info = smsInfo(smsNormalize(smsVal("sms-f-msg")));
+      return info.chars > 0 && !info.bad.length && !info.tooLong;
+    }
+    function smsUpdateSendBtn() {
+      const btn = document.getElementById("sms-send-btn");
+      const fresh = smsPreviewData && smsPreviewKey === smsKey();
+      const panel = document.getElementById("sms-preview");
+      if (smsPreviewData && !fresh) panel.style.opacity = "0.45";
+      else panel.style.opacity = "";
+      const ready = smsStatus && smsStatus.ready;
+      const can = fresh && smsPreviewData.toSend > 0 && smsMessageOk() && ready && !smsWatching;
+      btn.disabled = !can;
+      btn.innerHTML = `<i class="fas fa-paper-plane mr-1.5"></i>${
+        smsWatching ? "Sending…"
+          : !fresh ? "Preview first"
+          : !smsMessageOk() ? "Fix the message"
+          : !ready ? "SMS not set up"
+          : `Send to ${fmtNum(smsPreviewData.toSend)} personnel`
+      }`;
+    }
+
+    /* preview */
+    window.smsPreview = function () {
+      const key = smsKey();
+      const btn = document.getElementById("sms-preview-btn");
+      const panel = document.getElementById("sms-preview");
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Checking…';
+      api("/admin/sms-notify/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          formtype: smsVal("sms-f-type"),
+          ship: smsVal("sms-f-ship"),
+          message: smsNormalize(smsVal("sms-f-msg")),
+          skipAlreadySent: document.getElementById("sms-f-skip").checked,
+        }),
+      })
+        .then((d) => {
+          smsPreviewData = d;
+          smsPreviewKey = key;
+          const r = d.skippedByReason || {};
+          const reasons = [
+            ["no phone number", r.NO_NUMBER],
+            ["number not valid", r.BAD_NUMBER],
+            ["same number as another personnel", r.REPEATED],
+            ["already received this message", r.ALREADY_SENT],
+          ].filter(([, n]) => n > 0).map(([t, n]) => `${fmtNum(n)} ${t}`);
+          const per = d.sms && d.sms.smsCount ? d.sms.smsCount : 1;
+          panel.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div><p class="text-xs text-navy/40 uppercase font-bold">Not filled</p>
+                <p class="text-lg font-black text-navy font-mono">${fmtNum(d.notFilled)}</p></div>
+              <div><p class="text-xs text-navy/40 uppercase font-bold">Will receive</p>
+                <p class="text-lg font-black text-green-600 font-mono">${fmtNum(d.toSend)}</p></div>
+              <div><p class="text-xs text-navy/40 uppercase font-bold">Skipped</p>
+                <p class="text-lg font-black text-red-600 font-mono">${fmtNum(d.skippedCount)}</p></div>
+            </div>
+            ${reasons.length ? `<p class="text-xs text-navy/60">Skipped: ${esc(reasons.join(" · "))}</p>` : ""}
+            <p class="text-xs text-navy/60">SMS units: ${fmtNum(d.toSend)} × ${per} = <strong>${fmtNum(d.toSend * per)}</strong>${
+              smsStatus && smsStatus.balance ? ` · Balance ${esc(fmtBalance(smsStatus.balance))}` : ""}</p>
+            ${d.skippedCount ? `<button onclick="smsDownloadSkipped()"
+                class="px-3 py-1 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer">
+                <i class="fas fa-download mr-1"></i>Download skipped list</button>` : ""}
+            ${d.toSend === 0 ? '<p class="text-xs font-semibold text-red-600">Nobody on this list can be sent the SMS.</p>' : ""}`;
+          panel.classList.remove("hidden");
+          smsUpdateSendBtn();
+        })
+        .catch((err) => toast(err?.error || "Preview failed.", false))
+        .finally(() => {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fas fa-search mr-1"></i>Preview list';
+        });
+    };
+    window.smsDownloadSkipped = function () {
+      if (!smsPreviewData) return;
+      csvDownload(
+        "sms-skipped-personnel.csv",
+        ["Service No", "Name", "Ship", "Phone on record", "Reason"],
+        smsPreviewData.skipped.map((s) => [
+          s.serviceNumber, s.name, s.ship, s.phone,
+          s.sameAs ? `${s.reason} (${s.sameAs})` : s.reason,
+        ]),
+      );
+    };
+
+    /* test send */
+    window.smsSendTest = function () {
+      const out = document.getElementById("sms-test-msg");
+      const btn = document.getElementById("sms-test-btn");
+      const show = (text, ok) => {
+        out.textContent = text;
+        out.className = `text-xs font-semibold rounded-lg px-3 py-2 mt-2 ${ok ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`;
+      };
+      if (!smsMessageOk()) return show("Type a valid message first.", false);
+      if (!smsVal("sms-test-phone").trim()) return show("Type the phone number to test with.", false);
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Sending…';
+      api("/admin/sms-notify/test", {
+        method: "POST",
+        body: JSON.stringify({ phone: smsVal("sms-test-phone"), message: smsNormalize(smsVal("sms-f-msg")) }),
+      })
+        .then((d) => { show(d?.message || "Test SMS sent.", true); smsLoadStatus(); })
+        .catch((err) => show(err?.error || "Test failed.", false))
+        .finally(() => {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fas fa-vial mr-1"></i>Send test';
+        });
+    };
+
+    /* confirm box (send, or offer after a reopen) */
+    function smsConfirm({ title, bodyHtml, yesHtml, onYes }) {
+      document.getElementById("sms-confirm-title").textContent = title;
+      document.getElementById("sms-confirm-body").innerHTML = bodyHtml;
+      const yes = document.getElementById("sms-confirm-yes");
+      yes.innerHTML = yesHtml;
+      yes.onclick = () => { smsCloseConfirm(); onYes(); };
+      document.getElementById("sms-confirm").style.display = "flex";
+    }
+    window.smsCloseConfirm = function () {
+      document.getElementById("sms-confirm").style.display = "none";
+    };
+
+    window.smsAskSend = function () {
+      if (!smsPreviewData || smsPreviewKey !== smsKey()) return;
+      const per = smsPreviewData.sms?.smsCount || 1;
+      smsConfirm({
+        title: `Send to ${fmtNum(smsPreviewData.toSend)} personnel?`,
+        bodyHtml: `
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-left text-xs text-navy mb-3" style="white-space:pre-wrap">${esc(smsPreviewData.message)}</div>
+          About <strong>${fmtNum(smsPreviewData.toSend * per)}</strong> SMS units. This can't be undone.`,
+        yesHtml: '<i class="fas fa-paper-plane mr-1.5"></i>Send',
+        onYes: smsDoSend,
+      });
+    };
+
+    function smsDoSend() {
+      const btn = document.getElementById("sms-send-btn");
+      btn.disabled = true;
+      api("/admin/sms-notify/send", {
+        method: "POST",
+        body: JSON.stringify({
+          formtype: smsVal("sms-f-type"),
+          ship: smsVal("sms-f-ship"),
+          message: smsNormalize(smsVal("sms-f-msg")),
+          skipAlreadySent: document.getElementById("sms-f-skip").checked,
+        }),
+      })
+        .then((d) => {
+          toast(d?.message || "Sending…", true);
+          smsPreviewData = null;
+          smsPreviewKey = null;
+          document.getElementById("sms-preview").classList.add("hidden");
+          smsWatch(d.data.batchId);
+        })
+        .catch((err) => {
+          toast(err?.error || "Send failed.", false);
+          smsUpdateSendBtn();
+        });
+    }
+
+    /* progress of a running send */
+    function smsWatch(batchId) {
+      smsWatching = batchId;
+      smsUpdateSendBtn();
+      const el = document.getElementById("sms-progress");
+      el.classList.remove("hidden");
+      const tick = () => {
+        api(`/admin/sms-notify/batches/${batchId}?summary=1`)
+          .then((d) => {
+            if (smsWatching !== batchId) return;
+            const b = d.batch;
+            el.innerHTML = smsProgressHtml(b);
+            if (b.running) smsPollTimer = setTimeout(tick, 2000);
+            else {
+              smsWatching = null;
+              smsUpdateSendBtn();
+              smsLoadStatus();
+            }
+          })
+          .catch(() => {
+            if (smsWatching === batchId) smsPollTimer = setTimeout(tick, 4000);
+          });
+      };
+      tick();
+    }
+    function smsProgressHtml(b, inDetail) {
+      const total = Number(b.total_count) || 0;
+      const done = (Number(b.sent_count) || 0) + (Number(b.failed_count) || 0);
+      const pct = total ? Math.round((done / total) * 100) : 100;
+      const pending = Number(b.pending_count) || 0;
+      const counts = `${fmtNum(b.sent_count)} sent · ${fmtNum(b.failed_count)} failed · ${fmtNum(b.skipped_count)} skipped`;
+      let head;
+      if (b.running) head = `<i class="fas fa-spinner fa-spin mr-1"></i>Sending… ${fmtNum(done)} of ${fmtNum(total)}`;
+      else if (b.status === "DONE" && !Number(b.failed_count)) head = '<span class="text-green-700"><i class="fas fa-check-circle mr-1"></i>Finished</span>';
+      else if (b.status === "DONE") head = '<span class="text-amber-700"><i class="fas fa-exclamation-circle mr-1"></i>Finished, some failed</span>';
+      else head = '<span class="text-red-600"><i class="fas fa-times-circle mr-1"></i>Stopped</span>';
+      const canRetry = !b.running && !b.is_test && (Number(b.failed_count) > 0 || pending > 0);
+      return `
+        <p class="text-sm font-bold text-navy mb-2">${head}</p>
+        <div style="height:8px;border-radius:99px;background:#e2e8f0;overflow:hidden">
+          <div style="height:100%;width:${pct}%;background:${b.running || !Number(b.failed_count) ? "#16a34a" : "#d97706"};transition:width .3s"></div>
+        </div>
+        <p class="text-xs text-navy/60 mt-2">${counts}${pending && !b.running ? ` · ${fmtNum(pending)} not yet sent` : ""}</p>
+        ${b.last_error ? `<p class="text-xs font-semibold text-red-600 mt-1">${esc(b.last_error)}</p>` : ""}
+        <div class="flex gap-2 mt-2">
+          ${inDetail ? "" : `<button onclick="smsOpenDetail(${Number(b.id)})"
+            class="px-3 py-1 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer">
+            <i class="fas fa-list mr-1"></i>Details</button>`}
+          ${canRetry ? `<button onclick="smsRetry(${Number(b.id)})"
+            class="px-3 py-1 bg-navy text-white text-xs font-bold rounded-lg hover:bg-blue-800 cursor-pointer border-none">
+            <i class="fas fa-redo mr-1"></i>Retry failed / unsent</button>` : ""}
+        </div>`;
+    }
+
+    window.smsRetry = function (batchId) {
+      smsConfirm({
+        title: "Send again to the failed and unsent?",
+        bodyHtml: "Only personnel whose SMS failed or was not sent yet. Anyone who has since received this message is skipped. If Termii timed out, some of them may already have it.",
+        yesHtml: '<i class="fas fa-redo mr-1.5"></i>Retry',
+        onYes: () =>
+          api(`/admin/sms-notify/batches/${batchId}/retry`, { method: "POST" })
+            .then((d) => {
+              toast(d?.message || "Retrying…", true);
+              smsTab("send");
+              smsWatch(batchId);
+            })
+            .catch((err) => toast(err?.error || "Retry failed.", false)),
+      });
+    };
+
+    /* history */
+    function smsBatchBadge(b) {
+      if (b.running) return '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 whitespace-nowrap">Sending</span>';
+      if (b.is_test) return `<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 whitespace-nowrap">Test ${b.status === "DONE" ? "sent" : "failed"}</span>`;
+      if (b.status === "DONE" && !Number(b.failed_count)) return '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-green-50 text-green-700 whitespace-nowrap">Done</span>';
+      if (b.status === "DONE") return '<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 whitespace-nowrap">Some failed</span>';
+      return `<span class="text-xs font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-600 whitespace-nowrap">${esc(b.status === "STOPPED" ? "Stopped" : b.status)}</span>`;
+    }
+    function smsLoadHistory() {
+      const seq = ++smsHistSeq;
+      const box = document.getElementById("sms-history");
+      box.innerHTML = '<p class="text-center py-8 text-navy/30 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</p>';
+      api("/admin/sms-notify/batches")
+        .then((rows) => {
+          if (seq !== smsHistSeq) return;
+          rows = Array.isArray(rows) ? rows : [];
+          if (!rows.length) {
+            box.innerHTML = '<p class="text-center py-8 text-navy/30 text-sm">No SMS sent yet.</p>';
+            return;
+          }
+          box.innerHTML = `
+            <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead><tr class="border-b border-amber-100">
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">When</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">To</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase hidden md:table-cell">Message</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">Sent / failed / skipped</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">Status</th>
+                <th class="py-2 px-2"></th>
+              </tr></thead>
+              <tbody>${rows.map((b) => `
+                <tr class="border-b border-amber-50 hover:bg-amber-50/30">
+                  <td class="py-2 px-2 text-xs text-navy/60 font-mono">${fmtDate(b.created_at)}<br><span class="text-navy/40">${esc(b.created_by || "")}</span></td>
+                  <td class="py-2 px-2 text-xs text-navy/70">${b.is_test ? "Test number" : `${esc(SMS_TYPE_LABEL[b.formtype] || b.formtype || "All")}${b.ship ? `<br><span class="text-navy/40">${esc(b.ship)}</span>` : ""}`}</td>
+                  <td class="py-2 px-2 text-xs text-navy/50 truncate hidden md:table-cell" style="max-width:220px" title="${esc(b.message)}">${esc(b.message)}</td>
+                  <td class="py-2 px-2 text-xs font-mono"><span class="text-green-700">${fmtNum(b.sent_count)}</span> / <span class="text-red-600">${fmtNum(b.failed_count)}</span> / <span class="text-navy/50">${fmtNum(b.skipped_count)}</span></td>
+                  <td class="py-2 px-2">${smsBatchBadge(b)}</td>
+                  <td class="py-2 px-2 whitespace-nowrap">
+                    <button onclick="smsOpenDetail(${Number(b.id)})"
+                      class="text-xs font-bold text-navy bg-white border border-amber-100 rounded px-2 py-0.5 hover:bg-amber-50 cursor-pointer">View</button>
+                    ${!b.running && !b.is_test && (Number(b.failed_count) > 0 || Number(b.pending_count) > 0)
+                      ? `<button onclick="smsRetry(${Number(b.id)})"
+                          class="text-xs font-bold text-red-500 bg-red-50 border border-red-100 rounded px-2 py-0.5 hover:bg-red-100 cursor-pointer">Retry</button>`
+                      : ""}
+                  </td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`;
+        })
+        .catch((err) => {
+          if (seq !== smsHistSeq) return;
+          box.innerHTML = `<p class="text-center py-8 text-red-400 text-sm font-semibold">${esc(err?.error || "Failed to load history.")}</p>`;
+        });
+    }
+
+    const SMS_DETAIL_ROWS = 300;
+    window.smsOpenDetail = function (batchId, status, quiet) {
+      const seq = ++smsHistSeq;
+      smsTab("history", true);
+      const box = document.getElementById("sms-history");
+      if (!quiet)
+        box.innerHTML = '<p class="text-center py-8 text-navy/30 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</p>';
+      const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+      api(`/admin/sms-notify/batches/${batchId}${qs}`)
+        .then((d) => {
+          if (seq !== smsHistSeq) return;
+          smsDetail = d;
+          const b = d.batch;
+          const list = d.recipients || [];
+          const shown = list.slice(0, SMS_DETAIL_ROWS);
+          const statusCls = { SENT: "text-green-700", FAILED: "text-red-600", SKIPPED: "text-navy/40", PENDING: "text-amber-700" };
+          box.innerHTML = `
+            <button onclick="smsTab('history')" class="text-xs font-bold text-navy bg-transparent border-none cursor-pointer mb-2">
+              <i class="fas fa-arrow-left mr-1"></i>All sends</button>
+            <div class="bg-white border border-amber-100 rounded-xl p-3 mb-3">
+              <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
+                <p class="text-xs text-navy/60">${fmtDate(b.created_at)} · ${esc(b.created_by || "")} · ${b.is_test ? "Test" : esc(SMS_TYPE_LABEL[b.formtype] || "All")}${b.ship ? " · " + esc(b.ship) : ""}</p>
+                ${smsBatchBadge(b)}
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-navy" style="white-space:pre-wrap">${esc(b.message)}</div>
+              <div class="mt-2">${smsProgressHtml(b, true)}</div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap mb-2">
+              <select id="sms-detail-filter" onchange="smsOpenDetail(${Number(b.id)}, this.value)"
+                class="border border-amber-100 rounded-lg px-3 py-1.5 text-xs text-navy bg-white/80 focus:outline-none cursor-pointer">
+                ${["", "SENT", "FAILED", "SKIPPED", "PENDING"].map((v) =>
+                  `<option value="${v}" ${v === (status || "") ? "selected" : ""}>${v ? v.charAt(0) + v.slice(1).toLowerCase() : "Everyone"}</option>`).join("")}
+              </select>
+              <button onclick="smsDownloadDetail()"
+                class="px-3 py-1.5 bg-white border border-amber-100 text-navy text-xs font-bold rounded-lg hover:bg-amber-50 cursor-pointer">
+                <i class="fas fa-download mr-1"></i>Download (${fmtNum(list.length)})</button>
+              ${list.length > SMS_DETAIL_ROWS ? `<span class="text-xs text-navy/40">Showing first ${SMS_DETAIL_ROWS}; download for all.</span>` : ""}
+            </div>
+            <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead><tr class="border-b border-amber-100">
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">Service No</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">Name</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">Phone</th>
+                <th class="text-left py-2 px-2 text-xs font-bold text-navy/50 uppercase">Result</th>
+              </tr></thead>
+              <tbody>${shown.length ? shown.map((r) => `
+                <tr class="border-b border-amber-50">
+                  <td class="py-1.5 px-2 text-xs font-mono text-navy">${esc(r.service_no || "—")}</td>
+                  <td class="py-1.5 px-2 text-xs text-navy/70">${esc(r.full_name || "")}${r.ship ? `<br><span class="text-navy/40">${esc(r.ship)}</span>` : ""}</td>
+                  <td class="py-1.5 px-2 text-xs font-mono text-navy/70">${esc(r.phone || r.phone_raw || "—")}</td>
+                  <td class="py-1.5 px-2 text-xs"><span class="font-bold ${statusCls[r.status] || ""}">${esc(r.status)}</span>${r.reason ? `<br><span class="text-navy/50">${esc(r.reason)}</span>` : ""}</td>
+                </tr>`).join("") : '<tr><td colspan="4" class="text-center py-6 text-navy/30 text-xs">Nobody here.</td></tr>'}
+              </tbody>
+            </table></div>`;
+          // Still sending: refresh this view while it stays open.
+          if (b.running) setTimeout(() => {
+            const modalOpen = document.getElementById("sms-modal").style.display === "flex";
+            if (seq === smsHistSeq && modalOpen && !document.getElementById("sms-pane-history").classList.contains("hidden"))
+              smsOpenDetail(b.id, status, true);
+          }, 3000);
+        })
+        .catch((err) => {
+          if (seq !== smsHistSeq) return;
+          box.innerHTML = `<p class="text-center py-8 text-red-400 text-sm font-semibold">${esc(err?.error || "Failed to load.")}</p>`;
+        });
+    };
+    window.smsDownloadDetail = function () {
+      if (!smsDetail) return;
+      csvDownload(
+        `sms-send-${smsDetail.batch.id}.csv`,
+        ["Service No", "Name", "Ship", "Phone", "Number on record", "Result", "Reason"],
+        smsDetail.recipients.map((r) => [r.service_no, r.full_name, r.ship, r.phone, r.phone_raw, r.status, r.reason]),
+      );
+    };
+
+    /* after saving a Reopen for "Not filled only" */
+    function smsAskAfterReopen(cycle) {
+      smsConfirm({
+        title: "Text personnel yet to fill?",
+        bodyHtml: "The form is reopened for personnel who have not filled it. You can SMS them now — you'll see the list before anything is sent.",
+        yesHtml: '<i class="fas fa-sms mr-1.5"></i>Compose SMS',
+        onYes: () => smsOpen("send", { formtype: cycle.formtype, ship: cycle.ship }),
+      });
+    }
+
     /* ── boot ─────────────────────────────────────────── */
     sysLoadData();
+    smsLoadStatus();
 
     // Hoist modals to body so overlay covers full viewport including sidebar
-    const modalIds = ["sys-modal", "sys-confirm"];
+    const modalIds = ["sys-modal", "sys-confirm", "sms-modal", "sms-confirm"];
     modalIds.forEach((id) => {
       const el = document.getElementById(id);
       if (el) document.body.appendChild(el);

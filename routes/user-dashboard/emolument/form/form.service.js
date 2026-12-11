@@ -45,7 +45,7 @@ function mapGcb(body) {
 async function checkFormEligibility(person) {
   const formType = resolveFormType(person.payrollclass);
 
-  const { isOpen } = await controlService.resolveEffectiveStatus(
+  const { isOpen, row } = await controlService.resolveEffectiveStatus(
     person.ship || "All",
     formType,
   );
@@ -55,6 +55,20 @@ async function checkFormEligibility(person) {
       allowed: false,
       reason:
         "The emolument form collection is currently closed for your ship/unit.",
+    };
+  }
+
+  // Reopen for "Not filled only": anyone who has already submitted, or whose
+  // form is confirmed, stays out. A rejected form counts as not filled
+  // (rejection clears Status), so it can be filled again.
+  const hasFilled =
+    person.emolumentform === "Yes" ||
+    toFormStatus(person.Status) !== FORM_STATUS.DRAFT;
+  if (row?.audience === "NOT_FILLED" && hasFilled) {
+    return {
+      allowed: false,
+      reason:
+        "The form has been reopened only for personnel who have not yet filled it. Your form has already been submitted.",
     };
   }
 

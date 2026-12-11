@@ -31,6 +31,8 @@
 "use strict";
 
 const repo = require("./admin.repository");
+const controlRepo = require("../system/system.repository");
+const { checkCycleRules } = require("../system/cycle-rules");
 const { invalidateShipCache } = require("../reports/reports.service");
 const {
   FORM_STATUS,
@@ -763,6 +765,18 @@ async function extendCycle(controlId, newEnddate, notes, performedBy, ip) {
       code: 404,
       message: `Cycle control row not found: ${controlId}`,
     };
+
+  // Same rule as Add/Edit Cycle: only the latest cycle year can be reopened.
+  const otherRows = (await controlRepo.getAllControlRows()).filter(
+    (r) => r.Id !== row.Id,
+  );
+  const ruleErr = checkCycleRules({
+    status: "Reopen",
+    processingyear: row.processingyear,
+    existing: row,
+    otherRows,
+  });
+  if (ruleErr) return { success: false, code: 409, message: ruleErr };
 
   if (row.status === "Close" && new Date(newEnddate) <= new Date(row.enddate))
     return {

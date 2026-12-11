@@ -57,6 +57,13 @@ const config = {
   termii:{
     api_key: process.env.TERMII_API_KEY,
     email_config_id: process.env.TERMII_EMAIL_CONFIG_ID,
+    // SMS (emolument "SMS personnel yet to fill"). Termii gives every
+    // account its own base URL, shown on the dashboard at app.termii.com.
+    base_url: process.env.TERMII_BASE_URL || "https://v4.api.termii.com",
+    sender_id: process.env.TERMII_SENDER_ID,
+    // "dnd" reaches every number, DND ones included (Termii must switch the
+    // route on for the account). "generic" skips DND numbers.
+    sms_channel: process.env.TERMII_SMS_CHANNEL || "dnd",
   }
 };
 

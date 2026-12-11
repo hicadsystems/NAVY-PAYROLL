@@ -118,6 +118,8 @@ const formViewRoutes = require("../routes/user-dashboard/emolument/admin/form-vi
 const acceptVerifiedRoutes = require("../routes/user-dashboard/emolument/admin/accept-verified.routes");
 //-- review & approve (any ship / command) --
 const formReviewRoutes = require("../routes/user-dashboard/emolument/admin/form-review.routes");
+//-- SMS personnel yet to fill (Control System) --
+const smsNotifyRoutes = require("../routes/user-dashboard/emolument/admin/sms-notify.routes");
 //-- audit --
 const emolumentAuditRoutes = require("../routes/user-dashboard/emolument/audit/audit.routes");
 //-- form --
@@ -267,6 +269,7 @@ module.exports = (app) => {
     formViewRoutes,
     acceptVerifiedRoutes,
     formReviewRoutes,
+    smsNotifyRoutes,
   );
   //-- audit --
   app.use("/audit", emolumentAuditRoutes);

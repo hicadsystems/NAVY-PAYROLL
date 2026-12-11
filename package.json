@@ -57,7 +57,8 @@
     "migrate:down": "node migrate.js down",
     "migrate:status": "node migrate.js status",
     "migrate:baseline": "node migrate.js baseline",
-    "test:sync": "node --test --test-concurrency=1 test/sync/e2e.test.js"
+    "test:sync": "node --test --test-concurrency=1 test/sync/e2e.test.js",
+    "test:emolument": "node --test \"test/emolument/*.test.js\""
   },
   "repository": {
     "type": "git",

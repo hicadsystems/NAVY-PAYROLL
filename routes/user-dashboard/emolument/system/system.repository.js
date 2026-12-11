@@ -8,13 +8,41 @@
  *
  * Table columns (after migration):
  *   Id, processingyear, ship, formtype, startdate, enddate,
- *   status, notes, createdby, datecreated, updatedby, updatedat
+ *   status, audience, notes, createdby, datecreated, updatedby, updatedat
  */
 
 const pool = require("../../../../config/db");
 const config = require("../../../../config");
 
+const { controlFormtypes } = require("./cycle-rules");
+
 const DB = () => process.env.DB_OFFICERS || config.databases.officers;
+
+// ─────────────────────────────────────────────────────────────
+// SCHEMA — ef_control.audience
+// The migration adds the column; this covers deployments where the
+// migration has not been run yet (same approach as ef_settings).
+// ─────────────────────────────────────────────────────────────
+
+let audienceColumnReady = false;
+
+async function ensureAudienceColumn() {
+  if (audienceColumnReady) return;
+  pool.useDatabase(DB());
+  const [rows] = await pool.query(
+    `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'ef_control'
+       AND COLUMN_NAME = 'audience'`,
+  );
+  if (!Number(rows[0]?.n)) {
+    await pool.query(
+      `ALTER TABLE ef_control
+         ADD COLUMN audience VARCHAR(16) NOT NULL DEFAULT 'ALL'`,
+    );
+  }
+  audienceColumnReady = true;
+}
 
 // ─────────────────────────────────────────────────────────────
 // READ
@@ -24,11 +52,12 @@ const DB = () => process.env.DB_OFFICERS || config.databases.officers;
  * Return every ef_control row ordered by processingyear DESC, Id ASC.
  */
 async function getAllControlRows() {
+  await ensureAudienceColumn();
   pool.useDatabase(DB());
   const [rows] = await pool.query(
     `SELECT
        Id, processingyear, ship, formtype,
-       startdate, enddate, status, notes,
+       startdate, enddate, status, audience, notes,
        createdby, datecreated, updatedby, updatedat
      FROM ef_control
      ORDER BY processingyear DESC, Id ASC`,
@@ -40,11 +69,12 @@ async function getAllControlRows() {
  * Return a single ef_control row by primary key.
  */
 async function getControlRowById(id) {
+  await ensureAudienceColumn();
   pool.useDatabase(DB());
   const [rows] = await pool.query(
     `SELECT
        Id, processingyear, ship, formtype,
-       startdate, enddate, status, notes,
+       startdate, enddate, status, audience, notes,
        createdby, datecreated, updatedby, updatedat
      FROM ef_control
      WHERE Id = ? LIMIT 1`,
@@ -56,27 +86,58 @@ async function getControlRowById(id) {
 /**
  * Resolve the effective open/close state for a given ship + formtype.
  *
+ * Only windows that apply to this ship and form type are considered:
+ * ship = <ship> or 'All', formtype = <type> or 'ALL'. (Before, any window
+ * in date range could win when none matched — one ship's window opened the
+ * form for every ship.)
+ *
  * Priority:
  *   1. Exact ship + formtype match
  *   2. Exact ship + formtype = 'ALL'
  *   3. ship = 'All' + formtype match
  *   4. ship = 'All' + formtype = 'ALL'   ← global fallback
+ *   Same priority → the newest row wins (latest decision: a Close added
+ *   after an Open closes; a Reopen added after a Close reopens).
  *
- * Returns the winning row or null if no row exists at all.
+ * formtype: 'OFFICER' | 'RATING' | 'TRAINING' (or the plural spellings);
+ * 'ALL' applies no form-type filter.
+ *
+ * Returns the winning row or null if no row applies.
  */
 async function resolveEffectiveStatus(shipName, formtype) {
+  await ensureAudienceColumn();
   pool.useDatabase(DB());
+
+  const ship = String(shipName || "All").trim() || "All";
+  const types = controlFormtypes(formtype); // null → no filter
+  const isGlobalShip = "(ship IS NULL OR TRIM(ship) IN ('', 'All'))";
+  const isAllType = "(formtype IS NULL OR formtype IN ('', 'ALL'))";
+
+  const t = types || [];
+  const ph = t.map(() => "?").join(",");
+  const typeFilter = types
+    ? `AND (formtype IN (${ph}) OR ${isAllType})`
+    : "";
+  const typeMatch = types ? `formtype IN (${ph})` : "0";
+
+  // Placeholders in SQL order: WHERE ship, WHERE types,
+  // ORDER BY line 1 (ship, types), line 2 (ship), line 3 (types).
+  const params = [ship, ...t, ship, ...t, ship, ...t];
+
   const [rows] = await pool.query(
-    `SELECT Id, ship, formtype, status, startdate, enddate, processingyear
+    `SELECT Id, ship, formtype, status, audience, startdate, enddate, processingyear
      FROM ef_control
      WHERE NOW() BETWEEN startdate AND enddate
+       AND (TRIM(ship) = ? OR ${isGlobalShip})
+       ${typeFilter}
      ORDER BY
-       (ship = ? AND formtype = ?)    DESC,
-       (ship = ? AND formtype = 'ALL') DESC,
-       (ship = 'All' AND formtype = ?) DESC,
-       (ship = 'All' AND formtype = 'ALL') DESC
+       (TRIM(ship) = ? AND ${typeMatch})  DESC,
+       (TRIM(ship) = ? AND ${isAllType})  DESC,
+       (${isGlobalShip} AND ${typeMatch}) DESC,
+       (${isGlobalShip} AND ${isAllType}) DESC,
+       Id DESC
      LIMIT 1`,
-    [shipName, formtype, shipName, formtype],
+    params,
   );
   return rows[0] || null;
 }
@@ -96,14 +157,16 @@ async function createControlRow({
   startdate,
   enddate,
   status,
+  audience,
   notes,
   createdby,
 }) {
+  await ensureAudienceColumn();
   pool.useDatabase(DB());
   const [result] = await pool.query(
     `INSERT INTO ef_control
-       (processingyear, ship, formtype, startdate, enddate, status, notes, createdby, datecreated)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+       (processingyear, ship, formtype, startdate, enddate, status, audience, notes, createdby, datecreated)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
     [
       String(processingyear),
       ship || "All",
@@ -111,6 +174,7 @@ async function createControlRow({
       startdate,
       enddate,
       status || "Open",
+      audience || "ALL",
       notes || null,
       createdby,
     ],
@@ -135,10 +199,12 @@ async function updateControlRow(
     startdate,
     enddate,
     status,
+    audience,
     notes,
     updatedby,
   },
 ) {
+  await ensureAudienceColumn();
   pool.useDatabase(DB());
   const [result] = await pool.query(
     `UPDATE ef_control
@@ -148,6 +214,7 @@ async function updateControlRow(
          startdate      = ?,
          enddate        = ?,
          status         = ?,
+         audience       = ?,
          notes          = ?,
          updatedby      = ?,
          updatedat      = NOW()
@@ -159,6 +226,7 @@ async function updateControlRow(
       startdate,
       enddate,
       status || "Open",
+      audience || "ALL",
       notes || null,
       updatedby,
       id,
@@ -226,6 +294,7 @@ async function setAllShipsOpenStatus(open) {
 }
 
 module.exports = {
+  ensureAudienceColumn,
   getAllControlRows,
   getControlRowById,
   resolveEffectiveStatus,

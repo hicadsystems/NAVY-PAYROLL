@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 const pool = require("../../config/db");
 const verifyToken = require("../../middware/authentication");
+const companySettings = require("../../controllers/helpers/companySettings");
 
 // ==================== GET CURRENT PAYROLL PERIOD & STATUS ====================
 router.get("/payroll-period", verifyToken, async (req, res) => {
@@ -249,6 +250,9 @@ router.post("/process-monthend", verifyToken, async (req, res) => {
       // Step 10: Commit transaction
       await connection.commit();
 
+      // Company Profile shows the processing period: keep it in step.
+      await companySettings.syncProcessPeriod(nextYear, nextMonth);
+
       console.log("✅ Month-end processing completed successfully");
 
       res.json({
@@ -444,7 +448,12 @@ router.post("/process-yearend", verifyToken, async (req, res) => {
     }
 
     const companyName = companyRows[0].comp_name;
-    const isNavyCompany = companyName === "NAVY";
+    // Decided by comp_code, not comp_name: the name is free text on the
+    // Company Profile page. comp_code 'NAVY' is the same code the stored
+    // procedures branch on (py_calculate_pay / py_update_payrollfiles receive
+    // comp_code; sp_extractrec_optimized checks p_globalcoy = 'NAVY').
+    const companyCode = String(companyRows[0].comp_code || "").trim().toUpperCase();
+    const isNavyCompany = companyCode === "NAVY";
 
     // Step 1: Get current period from py_stdrate
     const [periodRows] = await pool.query(
@@ -528,12 +537,15 @@ router.post("/process-yearend", verifyToken, async (req, res) => {
         console.log(`✅ Updated ${employeesUpdated} employee records`);
       } else {
         console.log(
-          `ℹ️  Skipping emolumentform update (Company: ${companyName}, not NAVY)`,
+          `ℹ️  Skipping emolumentform update (Company code: ${companyCode || "none"}, not NAVY)`,
         );
       }
 
       // Step 7: Commit transaction
       await connection.commit();
+
+      // Year-end moved BT05 to January of the next year.
+      await companySettings.syncProcessPeriod(currentPeriod.year + 1, 1);
 
       console.log("✅ Year-end processing completed successfully");
 

@@ -55,6 +55,7 @@ const config = require("../../config");
 const EmailProvider = require("../../providers/email");
 const TermiiEmailProvider = require("../../providers/email.api");
 const { applyReplacements } = require("../../utils/email_helper");
+const companySettings = require("../../controllers/helpers/companySettings");
 const {
   detectFormat,
   hashPassword,
@@ -514,6 +515,8 @@ router.post("/forgot-password", async (req, res) => {
 
     const html = applyReplacements(templateHtml, {
       RESET_URL,
+      COMPANY_NAME: (await companySettings.getProfile()).name
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
     });
 
     await EmailProvider.sendMessage({

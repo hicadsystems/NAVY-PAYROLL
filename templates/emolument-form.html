@@ -416,7 +416,7 @@
 
     <!-- Background watermark: large logo + diagonal year (fixed → both pages) -->
     <div class="bg-watermark">
-      <img class="bg-logo-img" src="{{{logoDataUrl}}}" alt="" />
+      <img class="bg-logo-img" src="{{{@root.logoDataUrl}}}" alt="" />
       <div class="bg-year-diag">{{data.formYear}}</div>
     </div>
 
@@ -444,7 +444,7 @@
           {{/if}}
 
           <div class="logo-wrap">
-            <img src="{{{logoDataUrl}}}" alt="Nigerian Navy" />
+            <img src="{{{@root.logoDataUrl}}}" alt="{{@root.companyName}}" />
             <div class="year-stamp">{{data.formYear}}</div>
           </div>
 

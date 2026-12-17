@@ -19,6 +19,7 @@
 
 const shared = require("../../public/script/export-filename.js");
 const pool = require("../../config/db");
+const companySettings = require("./companySettings");
 
 const CONTENT_TYPES = {
   pdf: "application/pdf",
@@ -46,7 +47,7 @@ async function getPayrollClassName(reqOrDb) {
   let name = db;
   try {
     const [rows] = await pool.rawQuery(
-      "SELECT classname FROM py_payrollclass WHERE db_name = ? LIMIT 1",
+      `SELECT classname FROM ${companySettings.masterTable("py_payrollclass")} WHERE db_name = ? LIMIT 1`,
       [db],
     );
     if (rows && rows[0] && rows[0].classname) name = String(rows[0].classname).trim();

@@ -9,6 +9,8 @@ const fs = require("fs");
 const path = require("path");
 const pool = require("../../config/db"); // mysql2 pool
 const verifyToken = require("../../middware/authentication");
+const companySettings = require("../../controllers/helpers/companySettings");
+const exportFilename = require("../../controllers/helpers/exportFilename");
 const { logEmployeeHistory } = require("../helpers/emplHistoryLogger");
 
 // Configure multer for file uploads
@@ -592,7 +594,8 @@ router.get("/batch-template", verifyToken, async (req, res) => {
     // Row 1 — main header
     worksheet.mergeCells("A1:N1");
     const mainHeader = worksheet.getCell("A1");
-    mainHeader.value = "Nigerian Navy (Naval Headquarters)";
+    const company = await companySettings.getProfile();
+    mainHeader.value = company.name;
     mainHeader.font = {
       name: "Arial",
       size: 13,
@@ -613,7 +616,7 @@ router.get("/batch-template", verifyToken, async (req, res) => {
     // Row 2 — sub header
     worksheet.mergeCells("A2:N2");
     const subHeader = worksheet.getCell("A2");
-    subHeader.value = "CENTRAL PAY OFFICE, 23 POINT ROAD, APAPA";
+    subHeader.value = company.address;
     subHeader.font = { name: "Arial", size: 11, bold: true };
     subHeader.alignment = { horizontal: "center", vertical: "middle" };
     subHeader.fill = {
@@ -790,13 +793,9 @@ router.get("/batch-template", verifyToken, async (req, res) => {
     });
     instrSheet.getColumn("A").width = 65;
 
-    res.setHeader(
-      "Content-Disposition",
-      "attachment; filename=Personnel_Upload_Template.xlsx",
-    );
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    exportFilename.setDownloadHeaders(
+      res,
+      exportFilename.build({ report: "personnel_upload_template", ext: "xlsx" }),
     );
     res.send(await workbook.xlsx.writeBuffer());
   } catch (error) {
@@ -824,8 +823,8 @@ router.get("/batch-update-template", verifyToken, async (req, res) => {
     // Row 1 — main header (amber/gold scheme)
     worksheet.mergeCells("A1:P1");
     const mainHeader = worksheet.getCell("A1");
-    mainHeader.value =
-      "Nigerian Navy (Naval Headquarters) — CENTRAL PAY OFFICE";
+    const company = await companySettings.getProfile();
+    mainHeader.value = `${company.name} — ${company.address}`;
     mainHeader.font = {
       name: "Arial",
       size: 13,
@@ -1071,13 +1070,9 @@ router.get("/batch-update-template", verifyToken, async (req, res) => {
     });
     instrSheet.getColumn("A").width = 75;
 
-    res.setHeader(
-      "Content-Disposition",
-      "attachment; filename=Personnel_Update_Template.xlsx",
-    );
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    exportFilename.setDownloadHeaders(
+      res,
+      exportFilename.build({ report: "personnel_update_template", ext: "xlsx" }),
     );
     res.send(await workbook.xlsx.writeBuffer());
   } catch (error) {

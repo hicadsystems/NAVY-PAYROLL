@@ -38,6 +38,8 @@ const ExcelJS = require("exceljs");
 const path = require("path");
 const pool = require("../../config/db");
 const verifyToken = require("../../middware/authentication");
+const companySettings = require("../../controllers/helpers/companySettings");
+const exportFilename = require("../../controllers/helpers/exportFilename");
 const { assertHierarchyAccess } = require("../../middware/hierarchyGuard");
 
 const MAX_ROWS = 5000;
@@ -45,10 +47,9 @@ const MAX_FILE_MB = 5;
 const TEMPLATE_ROWS = 1000;
 const HEADER_ROW = 4; // banner on rows 1-2, as in the Payments/Deductions template
 
-// Banner text and colours of this organisation's Excel templates.
+// Banner colours of this organisation's Excel templates (name and address
+// come from the Company Profile).
 const BRAND = {
-  title: "Nigerian Navy (Naval Headquarters)",
-  subtitle: "CENTRAL PAY OFFICE, 23 POINT ROAD, APAPA",
   dark: "FF1F4E78",
   header: "FF2E5C8A",
 };
@@ -137,6 +138,7 @@ router.get(
     const cls = await currentClass(req);
     if (cls.db && !(await assertHierarchyAccess(req, res, cls.db))) return;
     const types = await elementTypes();
+    const company = await companySettings.getProfile();
 
     // Same look as the Payments/Deductions batch template (paydedUpload.js).
     const wb = new ExcelJS.Workbook();
@@ -149,7 +151,7 @@ router.get(
     function banner(ws, lastCol, heading) {
       ws.mergeCells(`A1:${lastCol}1`);
       const h1 = ws.getCell("A1");
-      h1.value = BRAND.title;
+      h1.value = company.name;
       h1.font = { name: "Arial", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
       h1.alignment = { horizontal: "center", vertical: "middle" };
       h1.fill = solid(BRAND.dark);
@@ -181,7 +183,7 @@ router.get(
     // ── Variations sheet ──
     const ws = wb.addWorksheet("Variations", { views: [{ state: "frozen", ySplit: HEADER_ROW }] });
     ws.columns = [{ width: 18 }, { width: 18 }, { width: 15 }, { width: 18 }];
-    banner(ws, "D", BRAND.subtitle);
+    banner(ws, "D", company.address);
     headings(ws, ["Svc. No.", "Payment Type", "Action", "Amount"]);
     const first = HEADER_ROW + 1;
     const lastRow = HEADER_ROW + TEMPLATE_ROWS;
@@ -289,8 +291,7 @@ router.get(
     });
 
     const buffer = await wb.xlsx.writeBuffer();
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", 'attachment; filename="variation-upload-template.xlsx"');
+    exportFilename.setDownloadHeaders(res, exportFilename.build({ report: "variation_upload_template", ext: "xlsx" }));
     res.send(Buffer.from(buffer));
   }),
 );

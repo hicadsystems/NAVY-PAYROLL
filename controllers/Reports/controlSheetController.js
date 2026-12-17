@@ -1,6 +1,7 @@
 const BaseReportController = require('../Reports/reportsFallbackController');
 const controlSheetService = require('../../services/Reports/controlSheetService');
 const companySettings = require('../helpers/companySettings');
+const exportFilename = require('../helpers/exportFilename');
 const { GenericExcelExporter } = require('../helpers/excel');
 const pool = require('../../config/db');
 //const ExcelJS = require('exceljs');
@@ -90,7 +91,7 @@ class ControlSheetController extends BaseReportController {
       }
 
       const workbook = await exporter.createWorkbook({
-        title: 'NIGERIAN NAVY - PAYROLL CONTROL SHEET',
+        title: 'PAYROLL CONTROL SHEET',
         subtitle: subtitle,
         columns: columns,
         className: className,
@@ -122,7 +123,12 @@ class ControlSheetController extends BaseReportController {
       statusCell.alignment = { horizontal: 'center', vertical: 'middle' };
       worksheet.getRow(lastRow).height = 25;
 
-      await exporter.exportToResponse(workbook, res, 'control_sheet.xlsx');
+      const filename = await exportFilename.forRequest(req, {
+        report: 'control_sheet',
+        period: { year: req.query.year || data[0]?.year, month: req.query.month || data[0]?.month },
+        ext: 'xlsx',
+      });
+      await exporter.exportToResponse(workbook, res, filename);
 
     } catch (error) {
       console.error('Control Sheet Export error:', error);
@@ -176,10 +182,12 @@ class ControlSheetController extends BaseReportController {
        }
      );
 
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', 
-        `attachment; filename=control_sheet_${data[0]?.month || 'report'}_${data[0]?.year || 'report'}.pdf`
-      );
+      const filename = await exportFilename.forRequest(req, {
+        report: 'control_sheet',
+        period: { year: req.query.year || data[0]?.year, month: req.query.month || data[0]?.month },
+        ext: 'pdf',
+      });
+      exportFilename.setDownloadHeaders(res, filename);
       res.send(pdfBuffer);
 
     } catch (error) {

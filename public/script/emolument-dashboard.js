@@ -219,7 +219,7 @@ const emolNav = (() => {
       const content = await loadContent(sectionId);
       renderSection(sectionName, content);
       currentSection = sectionId;
-      document.title = `NAVY Emolument — ${sectionName}`;
+      document.title = `${((window.CompanyBranding && CompanyBranding.current()) || {}).code || "NAVY"} Emolument — ${sectionName}`;
       window.history.pushState({ section: sectionName, sectionId }, '', `#${sectionId}`);
     } finally {
       isNavigating = false;
@@ -238,7 +238,7 @@ const emolNav = (() => {
   function returnHome() {
     currentSection = null;
     history.length = 0;
-    document.title = 'NAVY Emolument';
+    document.title = `${((window.CompanyBranding && CompanyBranding.current()) || {}).code || "NAVY"} Emolument`;
     window.history.pushState({}, '', window.location.pathname);
     initDashboardHome();
   }

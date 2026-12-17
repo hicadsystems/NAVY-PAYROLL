@@ -110,6 +110,18 @@ function readDefaultLogo() {
   return fileLogoCache;
 }
 
+// Master-table name qualified with the master database, so the query is right
+// whichever database a pooled connection was last switched to.
+function masterTable(name) {
+  let db = null;
+  try {
+    db = typeof pool.getMasterDb === "function" ? pool.getMasterDb() : null;
+  } catch (e) {
+    db = null;
+  }
+  return db && /^[A-Za-z0-9_$]+$/.test(db) ? `${db}.${name}` : name;
+}
+
 function clean(v) {
   if (v == null) return "";
   return String(v).replace(/\s+/g, " ").trim();
@@ -182,9 +194,9 @@ class CompanySettingsHelper {
 
   async _load() {
     try {
-      // rawQuery runs on the master database, so this works with or without a
-      // logged-in session (login page, e-mails, background jobs).
-      const [rows] = await pool.rawQuery("SELECT * FROM py_paysystem ORDER BY Id LIMIT 1");
+      // rawQuery + a qualified table name: works with or without a logged-in
+      // session (login page, e-mails, background jobs).
+      const [rows] = await pool.rawQuery(`SELECT * FROM ${masterTable("py_paysystem")} ORDER BY Id LIMIT 1`);
       const profile = buildProfile(rows && rows[0]);
       this._profile = profile;
       this._expires = Date.now() + CACHE_TTL_MS;
@@ -266,7 +278,7 @@ class CompanySettingsHelper {
     const m = parseInt(month, 10);
     if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return false;
     try {
-      await pool.rawQuery("UPDATE py_paysystem SET Processyear = ?, processmonth = ?", [y, m]);
+      await pool.rawQuery(`UPDATE ${masterTable("py_paysystem")} SET Processyear = ?, processmonth = ?`, [y, m]);
       this.clearCache();
       return true;
     } catch (error) {
@@ -284,4 +296,5 @@ class CompanySettingsHelper {
 const instance = new CompanySettingsHelper();
 instance._decodeStoredImage = decodeStoredImage; // exported for tests
 instance._buildProfile = buildProfile;
+instance.masterTable = masterTable;
 module.exports = instance;

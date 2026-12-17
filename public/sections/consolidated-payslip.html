@@ -498,8 +498,8 @@
         <div class="header-wrapper">
           <div class="className">${esc(globals.className)}</div>
           <div class="header">
-            <h1>Nigerian Navy (Naval Headquarters)</h1>
-            <h2>CENTRAL PAY OFFICE, 23 POINT ROAD APAPA</h2>
+            <h1>${((window.CompanyBranding && CompanyBranding.current()) || {}).name || 'Nigerian Navy (Naval Headquarters)'}</h1>
+            <h2>${((window.CompanyBranding && CompanyBranding.current()) || {}).address || 'CENTRAL PAY OFFICE, 23 POINT ROAD APAPA'}</h2>
           </div>
         </div>
 

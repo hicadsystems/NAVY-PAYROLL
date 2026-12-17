@@ -921,7 +921,7 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background-image: url('photos/logo.png');
+            background-image: url('${((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png'}');
             background-size: auto 100%;
             background-repeat: no-repeat;
             background-position: center center;
@@ -1033,7 +1033,7 @@
               height: 100%;
               top: 0;
               left: 0;
-              background-image: url('photos/logo.png');
+              background-image: url('${((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png'}');
               background-size: auto 100%;
               background-repeat: no-repeat;
               background-position: center center;
@@ -1046,8 +1046,8 @@
       <body>
         <div class="header-wrapper">
           <div class="header">
-            <h1>Nigerian Navy (Naval Headquarters)</h1>
-            <h2>CENTRAL PAY OFFICE, 23 POINT ROAD APAPA</h2>
+            <h1>${((window.CompanyBranding && CompanyBranding.current()) || {}).name || 'Nigerian Navy (Naval Headquarters)'}</h1>
+            <h2>${((window.CompanyBranding && CompanyBranding.current()) || {}).address || 'CENTRAL PAY OFFICE, 23 POINT ROAD APAPA'}</h2>
           </div>
         </div>
 

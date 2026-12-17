@@ -36,6 +36,7 @@ const config = require("../../config");
 const jwt = require("jsonwebtoken");
 const verifyToken = require("../../middware/authentication");
 const maintenance = require("../../lib/maintenance");
+const sessionLock = require("../../lib/sessionLock");
 const {
   requireAdminMenu,
   adminAccess,
@@ -317,7 +318,8 @@ router.post("/login", async (req, res) => {
 // ─────────────────────────────────────────────────────────────
 // POST /logout
 // ─────────────────────────────────────────────────────────────
-router.post("/logout", verifyToken, async (req, res) => {
+// Sign Out works from the lock screen too (allowLocked).
+router.post("/logout", verifyToken.allowLocked, async (req, res) => {
   try {
     const bearerHeader = req.headers["authorization"];
     let token = null;
@@ -325,6 +327,7 @@ router.post("/logout", verifyToken, async (req, res) => {
       token = bearerHeader.split(" ")[1];
     if (!token && req.query.token) token = req.query.token;
     if (!token) return res.status(403).json({ message: "No token provided" });
+    sessionLock.unlock(token);
 
     pool.useDatabase(config.databases.officers);
     await pool.query("UPDATE users SET token = NULL WHERE user_id = ?", [

@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const jwt = require("jsonwebtoken");
 const verifyToken = require("../../middware/authentication");
+const { currentDisplayName } = require('../../utils/displayName');
 const pool = require("../../config/db");
 const { assertHierarchyAccess } = require("../../middware/hierarchyGuard");
 const maintenance = require("../../lib/maintenance");
@@ -129,7 +130,7 @@ router.post("/switch-class", verifyToken, async (req, res) => {
 
     const newPayload = {
       user_id: req.user_id,
-      full_name: req.user_fullname,
+      full_name: await currentDisplayName(req.user_id, req.user_fullname),
       role: req.user_role,
       primary_class: req.primary_class,
       current_class: targetDbName,
@@ -197,7 +198,7 @@ router.post("/reset-to-primary", verifyToken, async (req, res) => {
     // Create new JWT with current_class reset to primary_class
     const newPayload = {
       user_id: req.user_id,
-      full_name: req.user_fullname,
+      full_name: await currentDisplayName(req.user_id, req.user_fullname),
       role: req.user_role,
       primary_class: req.primary_class,
       current_class: req.primary_class, // Reset to primary (e.g., back to 'hicaddata')

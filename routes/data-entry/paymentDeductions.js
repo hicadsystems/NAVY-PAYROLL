@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../../config/db"); // mysql2 pool
 const verifyToken = require("../../middware/authentication");
+const { formatDisplayName } = require("../../utils/displayName");
 const router = express.Router();
 
 // ── Data Entry lock guard ───────────────────────────────────────────
@@ -64,21 +65,32 @@ router.get("/active/all", verifyToken, async (req, res) => {
     let queryParams = [];
 
     if (searchQuery) {
-      // Sanitize: escape % and _ which are LIKE wildcards, and quotes
-      const escaped = searchQuery
-        .replace(/\\/g, "\\\\")
-        .replace(/%/g, "\\%")
-        .replace(/_/g, "\\_")
-        .replace(/'/g, "\\'");
-
-      const searchPattern = `%${escaped}%`;
-
-      whereClause = `AND (
-        p.Empl_id LIKE '${searchPattern}' OR 
-        p.type LIKE '${searchPattern}' OR 
-        pi.inddesc LIKE '${searchPattern}'
-      )`;
-      queryParams = [];
+      // Every word typed must match one of: service number, element code,
+      // pay indicator, any of the personnel's names, rank, or the pay
+      // element's name. "adebayo housing" finds Adebayo's housing allowance.
+      const words = searchQuery
+        .trim()
+        .split(/\s+/)
+        .map((w) => w.replace(/\.+$/, "")) // "Cdr." / "J." as shown in Full Name
+        .filter(Boolean)
+        .slice(0, 6);
+      const fields = [
+        "p.Empl_id",
+        "p.type",
+        "pi.inddesc",
+        "e.Surname",
+        "e.OtherName",
+        "e.Title",
+        "et.elmDesc",
+      ];
+      const like = (w) => `%${w.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+      const parts = words.map(
+        () => `(${fields.map((f) => `${f} LIKE ?`).join(" OR ")})`,
+      );
+      if (parts.length) {
+        whereClause = `AND ${parts.join(" AND ")}`;
+        queryParams = words.flatMap((w) => fields.map(() => like(w)));
+      }
     }
 
     // Count query needs its own WHERE structure
@@ -86,6 +98,8 @@ router.get("/active/all", verifyToken, async (req, res) => {
       SELECT COUNT(*) as total 
       FROM py_payded p
       LEFT JOIN py_payind pi ON p.payind = pi.ind
+      LEFT JOIN hr_employees e ON e.Empl_ID = p.Empl_id
+      LEFT JOIN py_elementtype et ON et.PaymentType = p.type
       WHERE (
         p.amtad IS NULL 
         OR (p.amtad REGEXP '^-?[0-9]+(\\.[0-9]+)?$' AND p.amtad <= 0)
@@ -112,10 +126,16 @@ router.get("/active/all", verifyToken, async (req, res) => {
         p.nomth AS months_remaining,
         p.createdby,
         p.datecreated,
-        p.verifiedby
+        p.verifiedby,
+        e.Title AS rank_title,
+        e.Surname AS surname,
+        e.OtherName AS othername,
+        et.elmDesc AS element_name
       FROM py_payded p
       LEFT JOIN py_payind pi 
         ON p.payind = pi.ind
+      LEFT JOIN hr_employees e ON e.Empl_ID = p.Empl_id
+      LEFT JOIN py_elementtype et ON et.PaymentType = p.type
       WHERE 
         (
           p.amtad IS NULL 
@@ -126,7 +146,16 @@ router.get("/active/all", verifyToken, async (req, res) => {
       LIMIT ${limit} OFFSET ${offset}
     `;
 
-    const [rows] = await pool.query(query, queryParams);
+    const [rawRows] = await pool.query(query, queryParams);
+    // Full Name column: "Rank Surname O.", same format as the welcome name
+    const rows = rawRows.map(({ rank_title, surname, othername, ...r }) => ({
+      ...r,
+      full_name: formatDisplayName({
+        Title: rank_title,
+        Surname: surname,
+        OtherName: othername,
+      }),
+    }));
 
     res.json({
       success: true,

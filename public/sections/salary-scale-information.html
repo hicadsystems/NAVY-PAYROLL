@@ -551,7 +551,7 @@ class ApiService {
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = 'salary_scale_sample.csv';
+      link.download = ExportFilename.build({ report: 'salary_scale_sample', payrollClass: '', period: null, ext: 'csv' });
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

@@ -6,6 +6,7 @@ const formService = require("./form.service");
 const documentsService = require("../documents/documents.service");
 const BaseReportController = require("../../../../controllers/Reports/reportsFallbackController");
 const companySettings = require("../../../../controllers/helpers/companySettings");
+const exportFilename = require("../../../../controllers/helpers/exportFilename");
 const path = require("path");
 
 class FormDownloadController extends BaseReportController {
@@ -23,9 +24,7 @@ class FormDownloadController extends BaseReportController {
         "../../../../templates/emolument-form.html",
       );
 
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
 
       // Embed the passport photos as base64 data URLs so Puppeteer needs no
       // requests of its own while rendering the PDF.
@@ -57,28 +56,19 @@ class FormDownloadController extends BaseReportController {
         },
       );
 
-      const rawName =
-        result.data.serviceNumber || result.data.serviceNo || "form";
-      const rawPersonName =
-        result.data.fullAccountName ||
-        [result.data.Surname, result.data.OtherName]
-          .filter(Boolean)
-          .join("_") ||
-        result.data.name ||
-        "personnel";
-      const rawYear =
-        result.data.FormYear ||
-        result.data.formYear ||
-        new Date().getFullYear();
-      const fileName = `${sanitizeFileName(rawName)}_${sanitizeFileName(rawPersonName)}_${sanitizeFileName(
-        rawYear.toString(),
-      )}_emolument_form.pdf`;
+      const d = result.data;
+      const fileName = await exportFilename.forRequest(null, {
+        report: "emolument_form",
+        payrollClass: "",
+        filters: [
+          ["", d.serviceNumber || d.serviceNo],
+          ["", d.fullAccountName || [d.Surname, d.OtherName].filter(Boolean).join(" ") || d.name],
+        ],
+        period: { year: d.FormYear || d.formYear || new Date().getFullYear() },
+        ext: "pdf",
+      });
 
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${fileName}"`,
-      );
+      exportFilename.setDownloadHeaders(res, fileName);
       res.send(pdfBuffer);
     } catch (error) {
       console.error("Emolument Form PDF generation error:", error);

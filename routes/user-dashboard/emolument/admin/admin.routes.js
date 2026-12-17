@@ -69,6 +69,7 @@ const { requireEmolRole } = require("../../../../middware/emolumentAuth");
 const adminService = require("./admin.service");
 const shipsRepo = require("../system/ships.repository");
 const adminRepo = require("./admin.repository");
+const exportFilename = require("../../../../controllers/helpers/exportFilename");
 const { buildShipUsersTemplate } = require("./ship-users-template");
 const { buildPersonnelTemplate } = require("./personnel-template");
 const { buildCommissionTemplate } = require("./commission-template");
@@ -138,7 +139,7 @@ function parseCsvBuffer(buf, mapHeaderKey) {
 /**
  * Parses an .xlsx/.xls buffer. Scans the first few rows of the first
  * sheet to find the real header row (skipping title/subtitle banner
- * rows like the "NIGERIAN NAVY E-EMOLUMENT" template), then maps every
+ * rows like the "<COMPANY> E-EMOLUMENT" template), then maps every
  * row after it using the supplied header mapper.
  */
 function parseXlsxBuffer(buf, mapHeaderKey) {
@@ -297,13 +298,9 @@ router.post("/roles/assign", async (req, res) => {
 router.get("/roles/template", async (req, res) => {
   try {
     const buf = await buildShipUsersTemplate();
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    );
-    res.setHeader(
-      "Content-Disposition",
-      'attachment; filename="ship-users-upload-template.xlsx"',
+    exportFilename.setDownloadHeaders(
+      res,
+      exportFilename.build({ report: "ship_users_upload_template", ext: "xlsx" }),
     );
     return res.send(Buffer.from(buf));
   } catch (err) {
@@ -478,13 +475,9 @@ router.get("/personnel/search", async (req, res) => {
 router.get("/personnel/template", async (req, res) => {
   try {
     const buf = await buildPersonnelTemplate();
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    );
-    res.setHeader(
-      "Content-Disposition",
-      'attachment; filename="personnel-upload-template.xlsx"',
+    exportFilename.setDownloadHeaders(
+      res,
+      exportFilename.build({ report: "personnel_upload_template", ext: "xlsx" }),
     );
     return res.send(Buffer.from(buf));
   } catch (err) {
@@ -498,13 +491,9 @@ router.get("/personnel/template", async (req, res) => {
 router.get("/personnel/commission-template", async (req, res) => {
   try {
     const buf = await buildCommissionTemplate();
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    );
-    res.setHeader(
-      "Content-Disposition",
-      'attachment; filename="commission-upload-template.xlsx"',
+    exportFilename.setDownloadHeaders(
+      res,
+      exportFilename.build({ report: "commission_upload_template", ext: "xlsx" }),
     );
     return res.send(Buffer.from(buf));
   } catch (err) {

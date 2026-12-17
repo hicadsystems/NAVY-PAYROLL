@@ -230,6 +230,7 @@
     let commandCode = "";
     let shipFilter = "";
     let currentBlob = null;
+    let currentFilename = "";
     let currentFormat = "pdf";
     let currentBlobUrl = null;
 
@@ -352,6 +353,11 @@
 
         const blob = await res.blob();
         currentBlob = blob;
+        currentFilename = ExportFilename.fromResponse(res, {
+          report: `${role}_${selectedStage}_report`.toLowerCase(),
+          payrollClass: "",
+          ext: currentFormat === "excel" ? "xlsx" : "pdf",
+        });
 
         const iframe = el("reports-preview-iframe");
         const dlBtn = el("reports-preview-download");
@@ -400,9 +406,8 @@
       if (!currentBlob) return;
       const url = URL.createObjectURL(currentBlob);
       const a = document.createElement("a");
-      const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `${role}_${selectedStage}_${stamp}.${currentFormat === "excel" ? "xlsx" : "pdf"}`;
+      a.download = currentFilename;
       document.body.appendChild(a);
       a.click();
       a.remove();

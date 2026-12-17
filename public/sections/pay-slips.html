@@ -801,7 +801,7 @@
 
     const a = document.createElement('a');
     a.href = url;
-    a.download = `payslips_${new Date().getTime()}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+    a.download = ExportFilename.fromResponse(exportResponse, { report: 'payslips', ext: format === 'pdf' ? 'pdf' : 'xlsx' });
     document.body.appendChild(a);
     a.click();
     a.remove();

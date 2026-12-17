@@ -4,6 +4,8 @@
 // ============================================
 const BaseReportController = require("../Reports/reportsFallbackController");
 const pool = require("../../config/db");
+const companySettings = require("../helpers/companySettings");
+const exportFilename = require("../helpers/exportFilename");
 //const PDFDocument = require('pdfkit');
 const jsreport = require("jsreport-core")();
 const fs = require("fs");
@@ -190,14 +192,7 @@ class ConsolidatedPayslipController extends BaseReportController {
         "../../templates/consolidated-payslip.html",
       );
 
-      const logoPath = "./public/photos/logo.png";
-      let logoDataUrl = "";
-
-      if (fs.existsSync(logoPath)) {
-        const logoBuffer = fs.readFileSync(logoPath);
-        const logoBase64 = logoBuffer.toString("base64");
-        logoDataUrl = `data:image/png;base64,${logoBase64}`;
-      }
+      const logoDataUrl = (await companySettings.getProfile()).logo || "";
 
       const className = await this.getDatabaseNameFromRequest(req);
 
@@ -228,10 +223,9 @@ class ConsolidatedPayslipController extends BaseReportController {
         },
       );
 
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        "attachment; filename=consolidated_payslips.pdf",
+      exportFilename.setDownloadHeaders(
+        res,
+        await this.payslipFilename(req, mappedData, "pdf"),
       );
       res.send(pdfBuffer);
     } catch (error) {
@@ -260,6 +254,7 @@ class ConsolidatedPayslipController extends BaseReportController {
       const ExcelJS = require("exceljs");
       const workbook = new ExcelJS.Workbook();
       const className = await this.getDatabaseNameFromRequest(req);
+      const profile = await companySettings.getProfile();
 
       // ── Colours taken directly from the payslip CSS ──────────────────────
       // #1e40af  → FF1E40AF  (blue — headings, section headers)
@@ -559,14 +554,14 @@ class ConsolidatedPayslipController extends BaseReportController {
         // ════════════════════════════════════════════════════════════════════
         // HEADER BLOCK  — mirrors .header-wrapper
         // ════════════════════════════════════════════════════════════════════
-        titleRow("Nigerian Navy (Naval Headquarters)", {
+        titleRow(profile.name, {
           bold: true,
           size: 16,
           fg: BLUE,
           bg: WHITE,
           height: 28,
         });
-        titleRow("CENTRAL PAY OFFICE, 23 POINT ROAD APAPA", {
+        titleRow(profile.address, {
           bold: false,
           size: 11,
           fg: GREY_MID,
@@ -785,13 +780,9 @@ class ConsolidatedPayslipController extends BaseReportController {
       });
 
       // ── Send ──────────────────────────────────────────────────────────────
-      res.setHeader(
-        "Content-Type",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      );
-      res.setHeader(
-        "Content-Disposition",
-        "attachment; filename=consolidated_payslips.xlsx",
+      exportFilename.setDownloadHeaders(
+        res,
+        await this.payslipFilename(req, mappedData, "xlsx"),
       );
       await workbook.xlsx.write(res);
       res.end();
@@ -950,6 +941,22 @@ class ConsolidatedPayslipController extends BaseReportController {
         return a === b;
       }
     `;
+  }
+
+  // One employee: name carries the service number.
+  payslipFilename(req, mappedData, ext) {
+    const first = mappedData[0] || {};
+    const hasPeriod = first.payroll_year && first.payroll_month;
+    return exportFilename.forRequest(req, {
+      report: "consolidated_payslips",
+      filters: {
+        SvcNo: mappedData.length === 1 ? first.employee_id || first.numb : "",
+      },
+      period: hasPeriod
+        ? { year: first.payroll_year, month: first.payroll_month }
+        : "current",
+      ext,
+    });
   }
 
   async getDatabaseNameFromRequest(req) {

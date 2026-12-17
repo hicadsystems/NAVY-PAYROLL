@@ -12,6 +12,7 @@
 "use strict";
 
 const ExcelJS = require("exceljs");
+const companySettings = require("../../../../controllers/helpers/companySettings");
 
 const LAST_DATA_ROW = 500;
 const COLS = 4;
@@ -27,6 +28,8 @@ function boxRange(ws, fromRow, toRow, cols) {
 }
 
 async function buildShipUsersTemplate() {
+  // Title row text only: the upload parser finds the header row by its column names.
+  const companyName = String((await companySettings.getProfile()).name || "").toUpperCase();
   const wb = new ExcelJS.Workbook();
   wb.creator = "E-Emolument";
 
@@ -37,7 +40,7 @@ async function buildShipUsersTemplate() {
   ws.columns = [{ width: 16 }, { width: 18 }, { width: 24 }, { width: 30 }];
 
   ws.mergeCells("A1:D1");
-  Object.assign(ws.getCell("A1"), { value: "NIGERIAN NAVY E-EMOLUMENT" });
+  Object.assign(ws.getCell("A1"), { value: `${companyName} E-EMOLUMENT` });
   ws.getCell("A1").font = {
     name: FONT,
     bold: true,

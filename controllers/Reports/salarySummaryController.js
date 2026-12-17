@@ -1,6 +1,7 @@
 const BaseReportController = require('../Reports/reportsFallbackController');
 const salarySummaryService = require('../../services/Reports/salarySummaryService');
 const companySettings = require('../helpers/companySettings');
+const exportFilename = require('../helpers/exportFilename');
 const ExcelJS = require('exceljs');
 const pool = require('../../config/db');
 //const jsreport = require('jsreport-core')();
@@ -69,7 +70,7 @@ class SalarySummaryController extends BaseReportController {
       if (format === 'pdf') {
         await this.generateSalarySummaryPDF(req, res, result, filters);
       } else if (format === 'excel') {
-        await this.generateSalarySummaryExcel(res, result, filters);
+        await this.generateSalarySummaryExcel(res, result, filters, req);
       } else if (format === 'json') {
         return res.json({
           success: true,
@@ -121,7 +122,7 @@ class SalarySummaryController extends BaseReportController {
       const templateContent = fs.readFileSync(templatePath, 'utf8');
 
       //Load image
-      const image = await companySettings.getSettingsFromFile('./public/photos/logo.png');
+      const image = await companySettings.getSettings();
 
       const period = filteredData.length > 0 ? 
         `${filteredData[0].month_name}, ${filteredData[0].year}` : 
@@ -149,10 +150,7 @@ class SalarySummaryController extends BaseReportController {
         }        
       );
 
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', 
-        `attachment; filename=salary_summary_${filters.month}_${filters.year}.pdf`
-      );
+      exportFilename.setDownloadHeaders(res, await this.summaryFilename(req, filters, 'pdf'));
       res.send(pdfBuffer);
 
     } catch (error) {
@@ -167,11 +165,12 @@ class SalarySummaryController extends BaseReportController {
   // ==========================================================================
   // GENERATE EXCEL
   // ==========================================================================
-  async generateSalarySummaryExcel(res, result, filters) {
+  async generateSalarySummaryExcel(res, result, filters, req) {
     if (!result.details || result.details.length === 0) {
       throw new Error('No data available for the selected filters');
     }
 
+    const profile = await companySettings.getProfile();
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Salary Summary');
     const data = result.details;
@@ -180,7 +179,7 @@ class SalarySummaryController extends BaseReportController {
     // Title
     worksheet.mergeCells('A1:K1');
     const titleCell = worksheet.getCell('A1');
-    titleCell.value = 'NIGERIAN NAVY - SALARY SUMMARY REPORT';
+    titleCell.value = `${profile.name.toUpperCase()} - SALARY SUMMARY REPORT`;
     titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     titleCell.fill = {
@@ -279,8 +278,7 @@ class SalarySummaryController extends BaseReportController {
       };
     });
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename=salary_summary_${filters.month}_${filters.year}.xlsx`);
+    exportFilename.setDownloadHeaders(res, await this.summaryFilename(req, filters, 'xlsx'));
 
     await workbook.xlsx.write(res);
     res.end();
@@ -294,6 +292,15 @@ class SalarySummaryController extends BaseReportController {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     }).format(amount || 0);
+  }
+
+  summaryFilename(req, filters, ext) {
+    return exportFilename.forRequest(req, {
+      report: 'salary_summary',
+      filters: { Location: filters.location },
+      period: { year: filters.year, month: filters.month },
+      ext,
+    });
   }
 
   async getDatabaseNameFromRequest(req) {

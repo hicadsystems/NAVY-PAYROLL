@@ -126,11 +126,16 @@
     });
   }
 
+  // Server name first; otherwise the shared naming rule (export-filename.js).
   function filenameFrom(response, fallback) {
+    var report = String(fallback || "report").replace(/-/g, "_");
+    if (window.ExportFilename) {
+      return window.ExportFilename.fromResponse(response, { report: report, payrollClass: "", ext: "xlsx" });
+    }
     var cd = response.headers.get("Content-Disposition") || "";
     var m = cd.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)/i);
     if (m) return decodeURIComponent(m[1]);
-    return (fallback || "report") + "-" + new Date().toISOString().slice(0, 10) + ".xlsx";
+    return report + ".xlsx";
   }
 
   async function downloadReportExcel(opts) {

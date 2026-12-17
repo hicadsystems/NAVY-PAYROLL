@@ -1465,7 +1465,7 @@
     window.smsDownloadSkipped = function () {
       if (!smsPreviewData) return;
       csvDownload(
-        "sms-skipped-personnel.csv",
+        ExportFilename.build({ report: "sms_skipped_personnel", ext: "csv" }),
         ["Service No", "Name", "Ship", "Phone on record", "Reason"],
         smsPreviewData.skipped.map((s) => [
           s.serviceNumber, s.name, s.ship, s.phone,
@@ -1745,7 +1745,7 @@
     window.smsDownloadDetail = function () {
       if (!smsDetail) return;
       csvDownload(
-        `sms-send-${smsDetail.batch.id}.csv`,
+        ExportFilename.build({ report: "sms_send", filters: { Batch: smsDetail.batch.id }, ext: "csv" }),
         ["Service No", "Name", "Ship", "Phone", "Number on record", "Result", "Reason"],
         smsDetail.recipients.map((r) => [r.service_no, r.full_name, r.ship, r.phone, r.phone_raw, r.status, r.reason]),
       );

@@ -25,6 +25,18 @@ const pool = require("../../../../config/db");
 
 const reportsService = require("./reports.service");
 const { getStageMeta } = require("./reports.config");
+const exportFilename = require("../../../../controllers/helpers/exportFilename");
+
+// <role>_<stage>[_<scope>]_<processing month>.<ext>, e.g. CPO_approved_Western-Command_Nov-2026.pdf
+function stageReportFilename(role, stage, scopeLabel, ext) {
+  return exportFilename.forRequest(null, {
+    report: `${role}_${stage}`,
+    payrollClass: "",
+    filters: [["", scopeLabel]],
+    period: "current",
+    ext,
+  });
+}
 
 const TEMPLATE_PATH = path.join(__dirname, "../../../../templates", "emolument-form-report.html");
 
@@ -142,14 +154,9 @@ class EmolumentReportsController extends BaseReportController {
       marginRight: "5mm",
     });
 
-    const meta = getStageMeta(role, stage);
-    const stamp = new Date().toISOString().slice(0, 10);
-    const safeScope = String(scopeLabel || role).replace(/[^\w-]+/g, "_");
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename=${role}_${stage}_${safeScope}_${stamp}.pdf`,
+    exportFilename.setDownloadHeaders(
+      res,
+      await stageReportFilename(role, stage, scopeLabel, "pdf"),
     );
     res.send(pdfBuffer);
   }
@@ -176,7 +183,7 @@ class EmolumentReportsController extends BaseReportController {
 
     const exporter = new GenericExcelExporter();
     const workbook = await exporter.createWorkbook({
-      title: `NIGERIAN NAVY — ${meta.title.toUpperCase()}`,
+      title: meta.title.toUpperCase(),
       subtitle: `${scopeLabel || "All"} | Total: ${tableRows.length} | Generated: ${new Date().toLocaleDateString()}`,
       className: role,
       columns,
@@ -185,9 +192,11 @@ class EmolumentReportsController extends BaseReportController {
       sheetName: meta.title.slice(0, 31),
     });
 
-    const stamp = new Date().toISOString().slice(0, 10);
-    const safeScope = String(scopeLabel || role).replace(/[^\w-]+/g, "_");
-    return exporter.exportToResponse(workbook, res, `${role}_${stage}_${safeScope}_${stamp}.xlsx`);
+    return exporter.exportToResponse(
+      workbook,
+      res,
+      await stageReportFilename(role, stage, scopeLabel, "xlsx"),
+    );
   }
 
   async getFilterOptions(req, res, role) {

@@ -10,6 +10,7 @@
 "use strict";
 
 const { GenericExcelExporter } = require("../../../controllers/helpers/excel");
+const exportFilename = require("../../../controllers/helpers/exportFilename");
 
 function wantsExcel(req) {
   return String(req.query?.format || "").trim().toLowerCase() === "excel";
@@ -57,7 +58,7 @@ async function sendExcelReport(res, opts) {
 
   const exporter = new GenericExcelExporter();
   const workbook = await exporter.createWorkbook({
-    title: `NIGERIAN NAVY — ${String(title).toUpperCase()}`,
+    title: String(title).toUpperCase(),
     subtitle,
     columns: columns.map((col) =>
       col.numeric
@@ -74,8 +75,26 @@ async function sendExcelReport(res, opts) {
     sheetName: String(title).replace(/[\\/?*[\]:]/g, " ").slice(0, 31),
   });
 
-  const stamp = new Date().toISOString().slice(0, 10);
-  return exporter.exportToResponse(workbook, res, `${filename}-${stamp}.xlsx`);
+  return exporter.exportToResponse(
+    workbook,
+    res,
+    await reportFilename(filename, filterSummary, "xlsx"),
+  );
 }
 
-module.exports = { wantsExcel, sendExcelReport };
+/**
+ * Download name for an emolument report (Excel or PDF):
+ * <report>_<filter>-<value>..._<processing month>.<ext>. Emolument reports
+ * are not tied to a payroll class, so no class part.
+ */
+function reportFilename(report, filterSummary = [], ext = "pdf") {
+  return exportFilename.forRequest(null, {
+    report: String(report || "report").replace(/-/g, "_"),
+    payrollClass: "",
+    filters: (filterSummary || []).map((f) => [f.label, f.value]),
+    period: "current",
+    ext,
+  });
+}
+
+module.exports = { wantsExcel, sendExcelReport, reportFilename };

@@ -1,6 +1,7 @@
 const BaseReportController = require("../Reports/reportsFallbackController");
 const personnelReportService = require("../../services/Reports/personnelReportServices");
 const companySettings = require("../helpers/companySettings");
+const exportFilename = require("../helpers/exportFilename");
 const { GenericExcelExporter } = require("../helpers/excel");
 const fs = require("fs");
 const path = require("path");
@@ -166,7 +167,7 @@ class PersonnelReportController extends BaseReportController {
       const fullSubtitle = `${filterDescription}\n${statsInfo}`;
 
       const workbook = await exporter.createWorkbook({
-        title: "NIGERIAN NAVY - PERSONNEL REPORT (CURRENT EMPLOYEES)",
+        title: "PERSONNEL REPORT (CURRENT EMPLOYEES)",
         subtitle: fullSubtitle,
         className: className,
         columns: columns,
@@ -220,7 +221,7 @@ class PersonnelReportController extends BaseReportController {
       await exporter.exportToResponse(
         workbook,
         res,
-        `current_personnel_report_${new Date().toISOString().split("T")[0]}.xlsx`,
+        await this.personnelFilename(req, filters, "xlsx"),
       );
     } catch (error) {
       console.error("Personnel Report Export error:", error);
@@ -276,9 +277,7 @@ class PersonnelReportController extends BaseReportController {
           ? appliedFilters.join(" | ")
           : "All Current Personnel";
 
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
 
       const templateData = {
         data: data,
@@ -302,10 +301,9 @@ class PersonnelReportController extends BaseReportController {
         },
       );
 
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename=current_personnel_report_${new Date().toISOString().split("T")[0]}.pdf`,
+      exportFilename.setDownloadHeaders(
+        res,
+        await this.personnelFilename(req, filters, "pdf"),
       );
       res.send(pdfBuffer);
     } catch (error) {
@@ -362,7 +360,7 @@ class PersonnelReportController extends BaseReportController {
         ];
         const dataWithSN = data.map((item, idx) => ({ ...item, sn: idx + 1 }));
         const workbook = await exporter.createWorkbook({
-          title: `NIGERIAN NAVY — RETIRED SERVICE CHIEFS`,
+          title: `RETIRED SERVICE CHIEFS`,
           subtitle: `${className} | Total: ${data.length} | Generated: ${new Date().toLocaleDateString()}`,
           className,
           columns,
@@ -373,7 +371,11 @@ class PersonnelReportController extends BaseReportController {
         return exporter.exportToResponse(
           workbook,
           res,
-          `retired_chiefs_${new Date().toISOString().split("T")[0]}.xlsx`,
+          await exportFilename.forRequest(req, {
+            report: "retired_chiefs",
+            period: "current",
+            ext: "xlsx",
+          }),
         );
       }
 
@@ -385,9 +387,7 @@ class PersonnelReportController extends BaseReportController {
       if (!fs.existsSync(templatePath))
         throw new Error("PDF template file not found");
 
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
       const templateData = {
         data,
         statistics: { total_employees: data.length },
@@ -410,10 +410,13 @@ class PersonnelReportController extends BaseReportController {
         },
       );
 
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename=retired_chiefs_${new Date().toISOString().split("T")[0]}.pdf`,
+      exportFilename.setDownloadHeaders(
+        res,
+        await exportFilename.forRequest(req, {
+          report: "retired_chiefs",
+          period: "current",
+          ext: "pdf",
+        }),
       );
       res.send(pdfBuffer);
     } catch (error) {
@@ -527,6 +530,25 @@ class PersonnelReportController extends BaseReportController {
   // ==========================================================================
   // HELPER FUNCTIONS
   // ==========================================================================
+
+  // Listing has no period filter: the file carries the current processing month.
+  personnelFilename(req, filters, ext) {
+    const f = filters || {};
+    return exportFilename.forRequest(req, {
+      report: "personnel_report",
+      filters: {
+        Title: f.title,
+        PFA: f.pfa,
+        Location: f.location,
+        Grade: f.gradetype,
+        Level: f.gradelevel,
+        Branch: f.bankBranch,
+        State: f.stateOfOrigin,
+      },
+      period: "current",
+      ext,
+    });
+  }
 
   async getDatabaseNameFromRequest(req) {
     const currentDb = req.current_class;

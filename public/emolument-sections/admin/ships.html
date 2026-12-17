@@ -762,7 +762,7 @@
         if (_reportBlobUrl) URL.revokeObjectURL(_reportBlobUrl);
         _reportBlob = blob;
         _reportBlobUrl = URL.createObjectURL(blob);
-        _reportFilename = options.filename + '-' + new Date().toISOString().slice(0, 10) + '.pdf';
+        _reportFilename = ExportFilename.fromResponse(response, { report: String(options.filename || 'report').replace(/-/g, '_'), payrollClass: '', ext: 'pdf' });
         reportPreviewModal.dataset.objectUrl = _reportBlobUrl;
 
         reportPreviewModal.querySelector('#ships-report-preview-title').textContent = options.title;
@@ -1147,7 +1147,7 @@ function submitShip() {
         const blob = await r.blob();
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'ship-users-upload-template.xlsx';
+        a.download = ExportFilename.build({ report: 'ship_users_upload_template', ext: 'xlsx' });
         a.click();
         URL.revokeObjectURL(a.href);
       } catch {

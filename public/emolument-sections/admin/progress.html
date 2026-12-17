@@ -399,6 +399,7 @@
     let _filtered = [];   // after search + command filter
     let _page = 1;
     let _reportBlob = null;
+    let _reportName = '';
     let _reportBlobUrl = null;
 
     function N(v) { return (!v && v !== 0) ? '0' : Number(v).toLocaleString(); }
@@ -628,6 +629,7 @@
         const blob = await response.blob();
         if (_reportBlobUrl) URL.revokeObjectURL(_reportBlobUrl);
         _reportBlob = blob;
+        _reportName = ExportFilename.fromResponse(response, { report: 'progress_report', payrollClass: '', ext: 'pdf' });
         _reportBlobUrl = URL.createObjectURL(blob);
 
         const modal = document.getElementById('pr-report-preview-modal');
@@ -662,7 +664,7 @@
       const url = URL.createObjectURL(_reportBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'progress-report-' + new Date().toISOString().slice(0, 10) + '.pdf';
+      link.download = _reportName;
       document.body.appendChild(link);
       link.click();
       link.remove();

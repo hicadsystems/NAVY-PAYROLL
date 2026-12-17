@@ -777,7 +777,7 @@
       if (fmt === 'pdf') window.open(url, '_blank');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${type}_${Date.now()}.${fmt === 'pdf' ? 'pdf' : 'xlsx'}`;
+      a.download = ExportFilename.fromResponse(res, { report: type === 'salaryhistory' ? 'salary_history' : type === 'consolidated' ? 'consolidated_payslips' : 'payslips', ext: fmt === 'pdf' ? 'pdf' : 'xlsx' });
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => window.URL.revokeObjectURL(url), 100);
       closePreview();

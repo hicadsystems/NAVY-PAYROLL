@@ -27,6 +27,8 @@ const pool = require("../../../config/db");
 const verifyToken = require("../../../middware/authentication");
 const { isSuperAdmin, refresh: refreshSuperAdmin } = require("../../../lib/superAdmin");
 const BaseReportController = require("../../../controllers/Reports/reportsFallbackController");
+const companySettings = require("../../../controllers/helpers/companySettings");
+const exportFilename = require("../../../controllers/helpers/exportFilename");
 
 // Who may search for and generate other personnel's payslips: a super admin
 // (lib/superAdmin.js), plus any payroll role that Role Permissions
@@ -546,6 +548,17 @@ router.post("/generate", verifyToken, requirePayslipAdmin, async (req, res) => {
 // POST /admin/payslip/pdf
 // ============================================================
 
+// payslips_<class>[_SvcNo-<n>]_<month>.<ext>; one employee -> service number in the name.
+function payslipBatchFilename(req, entries, year, month, ext) {
+  const one = entries.length === 1 ? entries[0].data || {} : null;
+  return exportFilename.forRequest(req, {
+    report: "payslips",
+    filters: { SvcNo: one ? one.employee_id || one.numb : "" },
+    period: { year, month },
+    ext,
+  });
+}
+
 router.post("/pdf", verifyToken, requirePayslipAdmin, async (req, res) => {
   const { results, delivery = "merged", stamp = false } = req.body;
 
@@ -562,15 +575,8 @@ router.post("/pdf", verifyToken, requirePayslipAdmin, async (req, res) => {
     __dirname,
     "../../../templates/user-payslip.html",
   );
-  const logoPath = path.join(__dirname, "../../../public/photos/logo.png");
-
-  let logoDataUrl = "";
+  const logoDataUrl = (await companySettings.getProfile()).logo || "";
   let stampDataUrl = "";
-
-  if (fs.existsSync(logoPath)) {
-    const buf = fs.readFileSync(logoPath);
-    logoDataUrl = `data:image/png;base64,${buf.toString("base64")}`;
-  }
 
   //Only load stamp from disk if stamp is requested
   if (stamp) {
@@ -636,19 +642,18 @@ router.post("/pdf", verifyToken, requirePayslipAdmin, async (req, res) => {
         sharedGlobals,
       );
 
-      const mergedName = `Payslips ${periodMonth} ${periodYear}.pdf`.trim();
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${mergedName}"`,
+      exportFilename.setDownloadHeaders(
+        res,
+        await payslipBatchFilename(req, validEntries, periodYear, periodMonth, "pdf"),
       );
       return res.send(mergedBuffer);
     }
 
     if (delivery === "zip") {
-      const zipName = `Payslips ${firstEmp.payroll_month || periodMonth} ${firstEmp.payroll_year || periodYear}.zip`;
-      res.setHeader("Content-Type", "application/zip");
-      res.setHeader("Content-Disposition", `attachment; filename="${zipName}"`);
+      exportFilename.setDownloadHeaders(
+        res,
+        await payslipBatchFilename(req, validEntries, periodYear, periodMonth, "zip"),
+      );
 
       const archive = archiver("zip", { zlib: { level: 6 } });
       archive.on("error", (err) => {

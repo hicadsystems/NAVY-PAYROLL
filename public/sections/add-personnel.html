@@ -4610,7 +4610,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "sample_template.xlsx";
+        a.download = ExportFilename.build({ report: 'personnel_upload_template', ext: 'xlsx' });
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

@@ -3,6 +3,7 @@ const pool = require('../../config/db');
 const payPeriodReportService = require('../../services/file-update/inputVariable');
 const BaseReportController = require('../Reports/reportsFallbackController');
 const companySettings = require('../helpers/companySettings');
+const exportFilename = require('../helpers/exportFilename');
 const { GenericExcelExporter } = require('../helpers/excel');
 const fs = require('fs');
 const path = require('path');
@@ -65,9 +66,9 @@ class PayPeriodReportController extends BaseReportController {
       console.log('Pay Period Report Statistics:', statistics); // DEBUG
 
       if (format === 'excel') {
-        return this.generatePayPeriodReportExcel(data, res, statistics);
+        return this.generatePayPeriodReportExcel(data, res, statistics, req, { year, month });
       } else if (format === 'pdf') {
-        return this.generatePayPeriodReportPDF(data, req, res, statistics);
+        return this.generatePayPeriodReportPDF(data, req, res, statistics, { year, month });
       }
 
       // Return JSON with statistics
@@ -86,7 +87,7 @@ class PayPeriodReportController extends BaseReportController {
   // ==========================================================================
   // EXCEL GENERATION
   // ==========================================================================
-  async generatePayPeriodReportExcel(data, res, statistics) {
+  async generatePayPeriodReportExcel(data, res, statistics, req = {}, period = 'current') {
     try {
       if (!data || data.length === 0) {
         throw new Error('No data available this month');
@@ -121,7 +122,7 @@ class PayPeriodReportController extends BaseReportController {
       const totalAmountToDate = data.reduce((sum, item) => sum + parseFloat(item.amount_to_date || 0), 0);
 
       const workbook = await exporter.createWorkbook({
-        title: 'NAVY PAYROLL - INPUT VARIATION REPORT',
+        title: 'PAYROLL - INPUT VARIATION REPORT',
         subtitle: 'All Records',
         columns: columns,
         data: dataWithSN,
@@ -160,7 +161,7 @@ class PayPeriodReportController extends BaseReportController {
         paperSize: 9 // A4
       };
 
-      await exporter.exportToResponse(workbook, res, `input_variable_report.xlsx`);
+      await exporter.exportToResponse(workbook, res, await exportFilename.forRequest(req, { report: 'input_variable', period, ext: 'xlsx' }));
 
     } catch (error) {
       console.error('Pay Period Report Export error:', error);
@@ -173,7 +174,7 @@ class PayPeriodReportController extends BaseReportController {
   // ==========================================================================
   // PDF GENERATION (USING TEMPLATE)
   // ==========================================================================
-  async generatePayPeriodReportPDF(data, req, res, statistics) {
+  async generatePayPeriodReportPDF(data, req, res, statistics, period = 'current') {
     try {
       if (!data || data.length === 0) {
         throw new Error('No data available this month');
@@ -191,7 +192,7 @@ class PayPeriodReportController extends BaseReportController {
       const templateContent = fs.readFileSync(templatePath, 'utf8');
 
       //Load image
-      const image = await companySettings.getSettingsFromFile('./public/photos/logo.png');        
+      const image = await companySettings.getSettings();        
 
       const pdfBuffer = await this.generatePDFWithFallback(
         templatePath,
@@ -216,8 +217,7 @@ class PayPeriodReportController extends BaseReportController {
         }        
       );
 
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename=pay_period_report.pdf`);
+      exportFilename.setDownloadHeaders(res, await exportFilename.forRequest(req, { report: 'input_variable', period, ext: 'pdf' }));
       res.send(pdfBuffer);
 
     } catch (error) {

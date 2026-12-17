@@ -3,7 +3,8 @@
 const path = require("path");
 const BaseReportController = require("../../../../controllers/Reports/reportsFallbackController");
 const shipsRepository = require("./ships.repository");
-const { wantsExcel, sendExcelReport } = require("../report-excel.helper");
+const { wantsExcel, sendExcelReport, reportFilename } = require("../report-excel.helper");
+const exportFilename = require("../../../../controllers/helpers/exportFilename");
 
 const TEMPLATE_PATH = path.join(
   __dirname,
@@ -168,10 +169,11 @@ class ShipsReportController extends BaseReportController {
         },
       );
 
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `inline; filename=ships-report-${now.toISOString().slice(0, 10)}.pdf`,
+      exportFilename.setDownloadHeaders(
+        res,
+        await reportFilename("ships-report", filterSummary, "pdf"),
+        undefined,
+        "inline",
       );
       return res.send(pdfBuffer);
     } catch (err) {

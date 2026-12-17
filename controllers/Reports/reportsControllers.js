@@ -291,9 +291,7 @@ class ReportController extends BaseReportController {
         __dirname,
         "../../templates/payslip-template.html",
       );
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
 
       console.log(`📄 Generating payslips for ${mappedData.length} employees`);
 
@@ -977,6 +975,7 @@ class ReportController extends BaseReportController {
       }
 
       const exporter = new GenericExcelExporter();
+      await exporter.loadCompany(); // company name for the sheet headers
       const isMultiClass =
         filters.allClasses === "true" || filters.allClasses === true;
       const isSummary =
@@ -1521,9 +1520,7 @@ class ReportController extends BaseReportController {
         __dirname,
         "../../templates/payments-by-bank.html",
       );
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
 
       const isMultiClass =
         filters.allClasses === "true" || filters.allClasses === true;
@@ -1717,6 +1714,7 @@ class ReportController extends BaseReportController {
       }
 
       const exporter = new GenericExcelExporter();
+      await exporter.loadCompany(); // company name for the sheet headers
 
       // Check if it's summary or detailed mode
       const isSummary = data.length > 0 && !data[0].hasOwnProperty("his_empno");
@@ -2253,9 +2251,7 @@ class ReportController extends BaseReportController {
         }
       });
 
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
       const templatePath = path.join(
         __dirname,
         "../../templates/earnings-deductions.html",
@@ -2317,6 +2313,7 @@ class ReportController extends BaseReportController {
       }
 
       const exporter = new GenericExcelExporter();
+      await exporter.loadCompany(); // company name for the sheet headers
       const workbook = new ExcelJS.Workbook();
       workbook.creator = "Payroll System";
       workbook.created = new Date();
@@ -2734,9 +2731,7 @@ class ReportController extends BaseReportController {
       const templateContent = fs.readFileSync(templatePath, "utf8");
 
       //Load image
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
 
       // Calculate grand totals
       const grandTotals = {
@@ -3109,9 +3104,7 @@ class ReportController extends BaseReportController {
       const templateContent = fs.readFileSync(templatePath, "utf8");
 
       //Load image
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
 
       const pdfBuffer = await this.generatePDFWithFallback(
         templatePath,

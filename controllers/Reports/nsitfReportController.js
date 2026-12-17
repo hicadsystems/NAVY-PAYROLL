@@ -12,6 +12,7 @@ const BaseReportController = require("../Reports/reportsFallbackController");
 const nsitfReportService = require("../../services/Reports/nsitfReportService");
 const ExcelJS = require("exceljs");
 const companySettings = require("../helpers/companySettings");
+const exportFilename = require("../helpers/exportFilename");
 const { GenericExcelExporter } = require("../helpers/excel");
 const pool = require("../../config/db");
 const fs = require("fs");
@@ -198,16 +199,17 @@ class NSITFReportController extends BaseReportController {
         if (data.length > 0) subtitle += ` - ${this.getMonthName(data[0].month)} ${data[0].year}`;
  
         const workbook = await exporter.createWorkbook({
-          title: 'NIGERIAN NAVY - NSITF REPORT', subtitle, className,
+          title: 'NSITF REPORT', subtitle, className,
           columns, data: dataWithSN,
           totals:    { label: 'GRAND TOTALS:', values: totalsValues },
           sheetName: 'NSITF Summary',
         });
  
-        await exporter.exportToResponse(workbook, res, 'nsitf_report_summary.xlsx');
+        await exporter.exportToResponse(workbook, res, await exportFilename.forRequest(req, { report: 'nsitf_summary', period, ext: 'xlsx' }));
  
       } else {
         // Detailed — one sheet per PFA
+        await exporter.loadCompany(); // company name for the sheet headers
         const workbook = new ExcelJS.Workbook();
         workbook.creator = 'Payroll System';
         workbook.created = new Date();
@@ -262,7 +264,7 @@ class NSITFReportController extends BaseReportController {
           };
  
           addMergedRow(exporter.config.company.name,              { size: 14, bold: true, color: { argb: exporter.config.colors.primary } });
-          addMergedRow('NIGERIAN NAVY - NSITF REPORT',            { size: 12, bold: true });
+          addMergedRow('NSITF REPORT',                             { size: 12, bold: true });
           addMergedRow(`Class: ${className} | Period: ${periodStr}`, { size: 10, italic: true });
  
           // PFA group header
@@ -331,8 +333,7 @@ class NSITFReportController extends BaseReportController {
           worksheet.getColumn(10).hidden = true;
         }
  
-        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', 'attachment; filename=nsitf_report_detailed.xlsx');
+        exportFilename.setDownloadHeaders(res, await exportFilename.forRequest(req, { report: 'nsitf_detailed', period, ext: 'xlsx' }));
         await workbook.xlsx.write(res);
         res.end();
       }
@@ -353,9 +354,7 @@ class NSITFReportController extends BaseReportController {
 
       const isSummary = !data[0].hasOwnProperty("employee_id");
       const summary = this.calculateSummary(data, isSummary);
-      const image = await companySettings.getSettingsFromFile(
-        "./public/photos/logo.png",
-      );
+      const image = await companySettings.getSettings();
       const templatePath = path.join(
         __dirname,
         "../../templates/nsitf-report.html",
@@ -388,10 +387,13 @@ class NSITFReportController extends BaseReportController {
         },
       );
 
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename=nsitf_report_${data[0]?.month || "report"}_${data[0]?.year || "report"}.pdf`,
+      exportFilename.setDownloadHeaders(
+        res,
+        await exportFilename.forRequest(req, {
+          report: isSummary ? "nsitf_summary" : "nsitf_detailed",
+          period: { year: data[0]?.year, month: data[0]?.month },
+          ext: "pdf",
+        }),
       );
       res.send(pdfBuffer);
     } catch (error) {

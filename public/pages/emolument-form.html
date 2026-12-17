@@ -2869,9 +2869,13 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          const svcNo = formData?.serviceNumber || "form";
-          const year = formData?.formYear || new Date().getFullYear();
-          a.download = `${svcNo}_emolument_form_${year}.pdf`;
+          a.download = ExportFilename.fromResponse(res, {
+            report: "emolument_form",
+            payrollClass: "",
+            filters: { SvcNo: formData?.serviceNumber || "" },
+            period: String(formData?.formYear || new Date().getFullYear()),
+            ext: "pdf",
+          });
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);

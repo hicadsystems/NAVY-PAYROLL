@@ -414,6 +414,7 @@
 
     let searchDebounceTimer = null;
     let formListingBlob = null;
+    let formListingName = "";
     let formListingBlobUrl = null;
 
     // ── Debounced search input ──
@@ -584,6 +585,7 @@
         const blob = await response.blob();
         if (formListingBlobUrl) URL.revokeObjectURL(formListingBlobUrl);
         formListingBlob = blob;
+        formListingName = ExportFilename.fromResponse(response, { report: "form_listing", payrollClass: "", ext: "pdf" });
         formListingBlobUrl = URL.createObjectURL(blob);
 
         const previewModal = document.getElementById("formListingPreviewModal");
@@ -629,7 +631,7 @@
       const url = URL.createObjectURL(formListingBlob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `form-listing-${new Date().toISOString().slice(0, 10)}.pdf`;
+      link.download = formListingName;
       document.body.appendChild(link);
       link.click();
       link.remove();

@@ -2,6 +2,7 @@ const employeeChangeHistoryService = require('../../services/file-update/personn
 const BaseReportController = require('../Reports/reportsFallbackController');
 const ExcelJS = require('exceljs');
 const companySettings = require('../helpers/companySettings');
+const exportFilename = require('../helpers/exportFilename');
 const fs = require('fs');
 const path = require('path');
 const pool = require('../../config/db');
@@ -114,7 +115,7 @@ class EmployeeChangeHistoryController extends BaseReportController {
       }
 
       if (format === 'excel') {
-        return this.generateChangeHistoryExcel(data, res, filters, statistics);
+        return this.generateChangeHistoryExcel(data, res, filters, statistics, req);
       } else if (format === 'pdf') {
         return this.generateChangeHistoryPDF(data, req, res, filters, statistics);
       }
@@ -142,14 +143,14 @@ class EmployeeChangeHistoryController extends BaseReportController {
   // ==========================================================================
   // EXCEL GENERATION
   // ==========================================================================
-  async generateChangeHistoryExcel(data, res, filters, statistics) {
+  async generateChangeHistoryExcel(data, res, filters, statistics, req = {}) {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Employee Changes');
 
     // Title
     worksheet.mergeCells('A1:C1');
     const titleCell = worksheet.getCell('A1');
-    titleCell.value = 'NAVY - EMPLOYEE CHANGE HISTORY REPORT';
+    titleCell.value = `${(await companySettings.getProfile()).name.toUpperCase()} - EMPLOYEE CHANGE HISTORY REPORT`;
     titleCell.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     titleCell.fill = {
@@ -267,8 +268,7 @@ class EmployeeChangeHistoryController extends BaseReportController {
     worksheet.getColumn(2).width = 40;
     worksheet.getColumn(3).width = 40;
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename=employee_changes_${filters.fromYear}${filters.fromMonth}_${filters.toYear}${filters.toMonth}.xlsx`);
+    exportFilename.setDownloadHeaders(res, await this.changesFilename(req, filters, 'xlsx'));
 
     await workbook.xlsx.write(res);
     res.end();
@@ -299,7 +299,7 @@ class EmployeeChangeHistoryController extends BaseReportController {
       const filterDescription = filters.emplId ? `Period: ${periodDesc} | Employee: ${filters.emplId}` : `Period: ${periodDesc}`;
 
       //Load image
-      const image = await companySettings.getSettingsFromFile('./public/photos/logo.png');  
+      const image = await companySettings.getSettings();  
 
       const pdfBuffer = await this.generatePDFWithFallback(
         templatePath,
@@ -323,10 +323,7 @@ class EmployeeChangeHistoryController extends BaseReportController {
 
       console.log('✅ PDF generated successfully');
 
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', 
-        `attachment; filename=employee_changes_${filters.fromYear}${filters.fromMonth}_${filters.toYear}${filters.toMonth}.pdf`
-      );
+      exportFilename.setDownloadHeaders(res, await this.changesFilename(req, filters, 'pdf'));
       res.send(pdfBuffer);
 
     } catch (error) {
@@ -414,6 +411,18 @@ class EmployeeChangeHistoryController extends BaseReportController {
       { code: '12', description: 'December' }
     ];
     return months;
+  }
+
+  changesFilename(req, filters, ext) {
+    return exportFilename.forRequest(req, {
+      report: 'employee_changes',
+      filters: { SvcNo: filters.emplId },
+      period: {
+        from: { year: filters.fromYear, month: filters.fromMonth },
+        to: { year: filters.toYear, month: filters.toMonth },
+      },
+      ext,
+    });
   }
 
   async getDatabaseNameFromRequest(req) {

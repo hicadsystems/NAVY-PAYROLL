@@ -154,7 +154,7 @@ class ControlSheetController extends BaseReportController {
       console.log('Control Sheet PDF - Balanced:', result.totals.balanced);
 
       //Load image
-      const image = await companySettings.getSettingsFromFile('./public/photos/logo.png');
+      const image = await companySettings.getSettings();
 
       const templatePath = path.join(__dirname, '../../templates/control-sheet.html');
       const templateContent = fs.readFileSync(templatePath, 'utf8');

@@ -396,7 +396,8 @@
         const blob = await r.blob();
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = filename;
+        // Server name first (admin.routes.js), else the one passed in.
+        a.download = ExportFilename.fromResponse(r, { report: filename.replace(/\.xlsx$/, ""), payrollClass: "", ext: "xlsx" });
         a.click();
         URL.revokeObjectURL(a.href);
       } catch (err) {
@@ -412,7 +413,7 @@
     window.downloadPersonnelTemplate = function () {
       downloadAuthedFile(
         "/admin/personnel/template",
-        "personnel-upload-template.xlsx",
+        "personnel_upload_template.xlsx",
         document.getElementById("persTemplateBtn"),
       );
     };
@@ -420,7 +421,7 @@
     window.downloadCommissionTemplate = function () {
       downloadAuthedFile(
         "/admin/personnel/commission-template",
-        "commission-upload-template.xlsx",
+        "commission_upload_template.xlsx",
         document.getElementById("commTemplateBtn"),
       );
     };

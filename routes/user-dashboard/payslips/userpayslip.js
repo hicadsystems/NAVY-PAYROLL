@@ -12,6 +12,8 @@ const pool = require("../../../config/db");
 const verifyToken = require("../../../middware/authentication");
 const Handlebars = require("handlebars");
 const chromiumPdfGenerator = require("../../../lib/chromiumPdfGenerator");
+const companySettings = require("../../../controllers/helpers/companySettings");
+const exportFilename = require("../../../controllers/helpers/exportFilename");
 const syncPublications = require("../../../services/sync/publication.service");
 
 // ── Payrollclass → DB name map ────────────────────────────
@@ -413,14 +415,14 @@ router.post("/pdf", verifyToken, async (req, res) => {
 
   try {
     const showStamp = !!stamp;
-    const logoDataUrl = imageDataUrl("logo.png");
+    const company = await companySettings.getTemplateFields(); // name, address, logo
     const stampDataUrl = showStamp ? imageDataUrl("cpo-stamp.png") : "";
 
     // single employee array — the template iterates {{#each employees}}
     const html = payslipTemplate()(
       {
+        ...company,
         payDate: new Date(),
-        logoDataUrl,
         stampDataUrl,
         showStamp,
         employees: [{ ...data, stampDataUrl, showStamp }],
@@ -436,8 +438,16 @@ router.post("/pdf", verifyToken, async (req, res) => {
       priority: "high", // staff payslips go before report batches
     });
 
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", "attachment; filename=payslip.pdf");
+    exportFilename.setDownloadHeaders(
+      res,
+      await exportFilename.forRequest(req, {
+        report: "payslip",
+        payrollClass: "",
+        filters: { SvcNo: data.employee_id || data.numb },
+        period: { year: data.payroll_year, month: data.payroll_month },
+        ext: "pdf",
+      }),
+    );
     res.setHeader("Cache-Control", "no-store");
     return res.send(Buffer.from(pdf)); // puppeteer returns a Uint8Array
   } catch (err) {

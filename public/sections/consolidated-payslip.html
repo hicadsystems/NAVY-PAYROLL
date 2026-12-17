@@ -645,7 +645,7 @@
       if (format === 'pdf') window.open(url, '_blank');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `consolidated_payslips_${Date.now()}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
+      a.download = ExportFilename.fromResponse(res, { report: 'consolidated_payslips', ext: format === 'pdf' ? 'pdf' : 'xlsx' });
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => window.URL.revokeObjectURL(url), 100);
     }

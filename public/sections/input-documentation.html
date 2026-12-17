@@ -1418,11 +1418,11 @@
       // Revoke any previous blob
       if (_previewHtmlBlob) { URL.revokeObjectURL(_previewHtmlBlob); _previewHtmlBlob = null; }
 
-      // Resolve logo to absolute URL so the blob iframe can load it cross-origin
-      const logoAbsUrl = window.location.origin + '/photos/logo.png';
-
       // Inject absolute logo URL into the html before creating the blob
-      const resolvedHtml = htmlContent.replace(/url\('photos\/logo\.png'\)/g, `url('${logoAbsUrl}')`);
+      const resolvedHtml = htmlContent.replace(
+        /url\('\/?(photos\/logo\.png|company\/branding\/logo[^']*)'\)/g,
+        (match, logoPath) => `url('${window.location.origin}/${logoPath}')`,
+      );
 
       const blob = new Blob([resolvedHtml], { type: 'text/html' });
       _previewHtmlBlob = URL.createObjectURL(blob);
@@ -1605,7 +1605,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = ExportFilename.build({ report: 'documentation_upload_template', ext: 'xlsx' });
+        a.download = ExportFilename.build({ report: 'input_documentation_template', ext: 'xlsx' });
         a.click();
         URL.revokeObjectURL(url);
       } catch (error) {

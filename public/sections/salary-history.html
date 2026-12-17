@@ -707,7 +707,7 @@
       ? `Download ${count} ${type === 'salaryhistory' ? 'Reports' : 'Payslips'} (${fmt.toUpperCase()})`
       : `Download ${fmt.toUpperCase()}`;
 
-    fetch('photos/logo.png')
+    fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png')
       .then(r => r.blob())
       .then(blob => new Promise(resolve => {
         const reader = new FileReader();

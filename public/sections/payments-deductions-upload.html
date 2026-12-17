@@ -791,7 +791,7 @@
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = ExportFilename.build({ report: 'payment_deductions_upload_template', ext: 'xlsx' });
+        a.download = ExportFilename.build({ report: 'payment_deductions_template', ext: 'xlsx' });
         document.body.appendChild(a);
         a.click();
         a.remove();

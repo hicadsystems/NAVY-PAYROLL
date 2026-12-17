@@ -853,7 +853,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = ExportFilename.build({ report: 'personnel_update_upload_template', ext: 'xlsx' });
+        a.download = ExportFilename.build({ report: 'personnel_update_template', ext: 'xlsx' });
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

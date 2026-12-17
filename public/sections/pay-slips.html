@@ -373,7 +373,7 @@
       : `Download PDF`;
 
     // Attempt to load the logo as base64 so the watermark works
-    fetch('photos/logo.png')
+    fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png')
       .then(r => r.blob())
       .then(blob => new Promise(resolve => {
         const reader = new FileReader();

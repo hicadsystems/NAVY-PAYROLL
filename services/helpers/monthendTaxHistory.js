@@ -17,6 +17,8 @@
 // before this step existed.
 // ============================================================================
 
+// Returns MySQL's affected-row count (with ON DUPLICATE KEY UPDATE an
+// updated row counts 2 and an unchanged one 0 or 1), not a count of staff.
 async function saveTaxToHistory(connection, month, year) {
   const m = Number(month);
   const y = Number(year);
@@ -41,4 +43,30 @@ async function saveTaxToHistory(connection, month, year) {
   return result && typeof result.affectedRows === "number" ? result.affectedRows : 0;
 }
 
-module.exports = { saveTaxToHistory };
+/**
+ * Month-end step: run saveTaxToHistory and never fail month-end because of it.
+ * py_py37Monthend has already committed its own work when this runs, so a
+ * failure here is returned as a warning for the reply (and logged) instead of
+ * being thrown. The backfill script for the app re-saves any month missed.
+ *
+ * Returns { rows, warning } where warning is null on success.
+ */
+async function saveTaxStep(connection, month, year, scriptName) {
+  try {
+    const rows = await saveTaxToHistory(connection, month, year);
+    console.log(`✅ Tax (PY02) saved to pay history (${rows} affected)`);
+    return { rows, warning: null };
+  } catch (err) {
+    console.error("⚠️  Saving tax (PY02) to pay history failed:", err);
+    const fix = scriptName ? ` Run config/sql/${scriptName} to save it.` : "";
+    return {
+      rows: 0,
+      warning:
+        `Month-end completed, but the tax for ${month}/${year} was not saved to ` +
+        `pay history (${err.message}). Reports for this month will show no tax ` +
+        `once the month leaves the cumulative table.${fix}`,
+    };
+  }
+}
+
+module.exports = { saveTaxToHistory, saveTaxStep };

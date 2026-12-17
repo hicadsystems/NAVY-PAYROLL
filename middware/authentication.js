@@ -1,13 +1,22 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config");
 const pool = require("../config/db");
+const sessionLock = require("../lib/sessionLock");
+const { isInternalReplay } = require("./asyncExport");
 
 const SECRET = config.jwt.secret;
 if (!SECRET) {
   throw new Error("JWT_SECRET is not set in environment variables");
 }
 
-const verifyToken = async (req, res, next) => {
+/**
+ * verifyToken                refuses a locked session with 423 SESSION_LOCKED
+ *                            (lib/sessionLock.js), except status/progress/
+ *                            download reads of work already running
+ * verifyToken.allowLocked    lets a locked session through (unlock, lock
+ *                            status, sign out)
+ */
+const authenticate = ({ allowLocked }) => async (req, res, next) => {
   // ── 1. Extract token ──────────────────────────────────────
   const bearerHeader = req.headers["authorization"];
   let token = null;
@@ -32,6 +41,20 @@ const verifyToken = async (req, res, next) => {
     }
     return res.status(401).json({ message: "Please Log In" });
   }
+
+  // ── 2b. Session lock ──────────────────────────────────────
+  if (!allowLocked) {
+    const locked = sessionLock.lockedEntry(token);
+    if (
+      locked &&
+      !sessionLock.allowedWhileLocked(req) &&
+      !isInternalReplay(req)
+    ) {
+      return res.status(423).json(sessionLock.lockedError(locked));
+    }
+  }
+  req.auth_token = token;
+  req.token_payload = decoded;
 
   // ── 3. Check token matches DB (stored token validation) ───
   try {
@@ -113,5 +136,8 @@ const verifyToken = async (req, res, next) => {
     return res.status(500).json({ message: "Database context error" });
   }
 };
+
+const verifyToken = authenticate({ allowLocked: false });
+verifyToken.allowLocked = authenticate({ allowLocked: true });
 
 module.exports = verifyToken;

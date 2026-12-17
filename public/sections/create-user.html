@@ -629,7 +629,7 @@
         body: JSON.stringify(userData)
       });
 
-      result = await response.json();
+      result = await response.json().catch(() => ({ error: `The server answered ${response.status} ${response.statusText}.` }));
 
       if (response.ok) {
         showSuccess('User Created! ID: ' + result.user_id);
@@ -641,26 +641,20 @@
         emailInput.value = '';
         phoneInput.value = '';
 
-        // Refresh the users list, but never let a refresh failure bubble to
-        // the outer catch — the user was already created and the success popup
-        // is showing. Call with `.call(mgr)` so the method keeps its `this`.
-        try {
-          const mgr = window.personnelManager;
-          if (mgr) {
-            const refresh = mgr.load ?? mgr.loadPersonnelData ?? mgr.refresh;
-            if (typeof refresh === 'function') await refresh.call(mgr);
-          }
-        } catch (refreshErr) {
-          console.error('Post-create list refresh failed (user was still created):', refreshErr);
-        }
+        // No list refresh here. The success popup moves on to Control Users,
+        // which loads a fresh list. window.personnelManager may still hold a
+        // manager left over from another section (Control Users, Current
+        // Personnel); calling it from here ran that section's code against a
+        // page that is no longer shown, and could leave its own error dialog
+        // waiting on elements that are gone.
       } else {
         await AlertModal.show({ type: 'error', title: 'User Creation Failed', message: result.error || result.message || 'An unknown error occurred.' });
         submitBtn.disabled = false;
         submitBtn.textContent = 'Create User';
       }
     } catch (err) {
-      console.error('Fetch error:', err);
-      await AlertModal.show({ type: 'error', title: 'User Creation Failed', message: result.error || result.message || 'An unknown error occurred.' });
+      console.error('Create user failed:', err);
+      await AlertModal.show({ type: 'error', title: 'User Creation Failed', message: result.error || err.message || 'An unknown error occurred.' });
       submitBtn.disabled = false;
       submitBtn.textContent = 'Create User';
     }

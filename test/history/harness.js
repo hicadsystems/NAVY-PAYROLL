@@ -175,6 +175,9 @@ const SCENARIOS = [
     [{ ...base, summaryOnly: "false", bankName: "011", paymentType: "BP001", location: "LOC1" }],
   ]],
   ["services/Reports/reportServices.js", "getAvailableBanks", [[]]],
+  // DSA only (location filter); skipped where the method does not exist.
+  ["services/Reports/reportServices.js", "getAvailableLocations", [[]]],
+  ["services/Reports/reportServices.js", "getLocationName", [["LOC1"]]],
   ["services/Reports/salarySummaryService.js", "getSalarySummary", [
     [base],
     [{ ...base, location: "LOC1" }],
@@ -212,6 +215,7 @@ const SCENARIOS = [
     [{ ...base, station: "TEST", optloc: "1", empno1: "LOC1" }],
     [{ ...base, station: "TEST", optindividual: "1", empno1: "E001" }],
     [{ ...base, station: "TEST", empIds: ["E001", "E002"] }],
+    [{ ...base, station: "TEST", optall: "1", location: "LOC1" }],
   ]],
   ["services/Reports/payrollRegisterService.js", "generatePayrollRegister", [
     [{ period: "202605", username: "TEST", reportType: "both" }],

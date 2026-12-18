@@ -135,7 +135,7 @@ class FormListingController extends BaseReportController {
           emptyFilterSummary: viewModel.emptyFilterSummary,
           preparedBy,
           columns: [
-            { header: "S/N", key: "sn", width: 6, align: "center" },
+            { header: "S/N", key: "sn", width: 5, align: "center" },
             { header: "Full Name", key: "fullName", width: 34 },
             { header: "Svc No.", key: "serviceNumber", width: 16 },
             { header: "Rank", key: "rank", width: 12 },

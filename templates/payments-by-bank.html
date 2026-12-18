@@ -173,6 +173,11 @@
                 pointer-events: none;
             }
         }
+    
+      /* S/N column: numbered by a CSS counter, one count per table */
+      table { counter-reset: sn; }
+      td.sn::before { counter-increment: sn; content: counter(sn); }
+      th.sn, td.sn { width: 1%; white-space: nowrap; text-align: center; padding-left: 1px !important; padding-right: 1px !important; }
     </style>
 </head>
 <body>
@@ -282,7 +287,7 @@
                     <table class="details">
                         <thead>
                             <tr>
-                                <th style="width: 15%;">Svc. No.</th>
+                                <th class="sn">S/N</th><th style="width: 15%;">Svc. No.</th>
                                 <th style="width: 35%;">Full Name</th>
                                 <th style="width: 15%;">Rank</th>
                                 <th class="amount" style="width: 20%;">Net Payment</th>
@@ -292,7 +297,7 @@
                         <tbody>
                             {{#each employees}}
                             <tr>
-                                <td class="emp-id" style="white-space: nowrap">{{empl_id}}</td>
+                                <td class="sn"></td><td class="emp-id" style="white-space: nowrap">{{empl_id}}</td>
                                 <td>{{fullname}}</td>
                                 <td>{{rank}}</td>
                                 <td class="amount">₦{{formatCurrency total_net}}</td>
@@ -344,7 +349,7 @@
         <table class="details">
             <thead>
                 <tr>
-                    <th style="width: 15%;">Svc. No.</th>
+                    <th class="sn">S/N</th><th style="width: 15%;">Svc. No.</th>
                     <th style="width: 35%;">Full Name</th>
                     <th style="width: 15%;">Rank</th>
                     <th class="amount" style="width: 20%;">Net Payment</th>
@@ -354,7 +359,7 @@
             <tbody>
                 {{#each employees}}
                 <tr>
-                    <td class="emp-id" style="white-space: nowrap">{{empl_id}}</td>
+                    <td class="sn"></td><td class="emp-id" style="white-space: nowrap">{{empl_id}}</td>
                     <td>{{fullname}}</td>
                     <td>{{rank}}</td>
                     <td class="amount">₦{{formatCurrency total_net}}</td>

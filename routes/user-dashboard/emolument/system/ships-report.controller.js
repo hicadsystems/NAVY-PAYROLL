@@ -145,7 +145,7 @@ class ShipsReportController extends BaseReportController {
           emptyFilterSummary: viewModel.emptyFilterSummary,
           preparedBy: viewModel.preparedBy,
           columns: [
-            { header: "S/N", key: "sn", width: 6, align: "center" },
+            { header: "S/N", key: "sn", width: 5, align: "center" },
             { header: "Ship", key: "shipName", width: 34 },
             { header: "Command", key: "commandName", width: 34 },
             { header: "Status", key: "status", width: 12, align: "center" },

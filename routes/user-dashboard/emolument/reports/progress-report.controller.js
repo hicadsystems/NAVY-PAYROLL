@@ -222,7 +222,7 @@ class ProgressReportController extends BaseReportController {
           emptyFilterSummary: "All Ships",
           preparedBy: vm.preparedBy,
           columns: [
-            { header: "S/N", key: "sn", width: 6, align: "center" },
+            { header: "S/N", key: "sn", width: 5, align: "center" },
             { header: "Ship", key: "shipName", width: 30 },
             { header: "Command", key: "commandName", width: 28 },
             { header: "Total", key: "total", width: 10, numeric: true },

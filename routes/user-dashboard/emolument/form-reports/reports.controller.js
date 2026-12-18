@@ -167,7 +167,7 @@ class EmolumentReportsController extends BaseReportController {
     const showRemarks = stage === "rejected";
 
     const columns = [
-      { header: "S/N", key: "sn", width: 6, align: "center" },
+      { header: "S/N", key: "sn", width: 5, align: "center" },
       { header: "Svc No.", key: "serviceNumber", width: 15 },
       { header: "Rank", key: "rank", width: 10 },
       { header: "Full Name", key: "fullName", width: 30 },

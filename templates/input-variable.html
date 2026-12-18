@@ -188,7 +188,12 @@
         pointer-events: none;
       }
     }
-  </style>
+  
+      /* S/N column: numbered by a CSS counter, one count per table */
+      table { counter-reset: sn; }
+      td.sn::before { counter-increment: sn; content: counter(sn); }
+      th.sn, td.sn { width: 1%; white-space: nowrap; text-align: center; padding-left: 1px !important; padding-right: 1px !important; }
+    </style>
 </head>
 <body>
   <div class="header-wrapper">
@@ -228,7 +233,7 @@
   <table>
     <thead>
       <tr>
-        <th style="width: 8%; text-align: left;">Svc No.</th>
+        <th class="sn">S/N</th><th style="width: 8%; text-align: left;">Svc No.</th>
         <th style="width: 5%; text-align: left;">Rank</th>
         <th style="width: 15%; text-align: left; white-space: nowrap;">Full Name</th>
         <th style="width: 6%; text-align: center;">Pay Code</th>
@@ -245,7 +250,7 @@
     <tbody>
       {{#each data}}
         <tr>
-          <td style="white-space: nowrap">{{this.employee_id}}</td>
+          <td class="sn"></td><td style="white-space: nowrap">{{this.employee_id}}</td>
           <td>{{this.title}} {{this.Title}}</td>
           <td style="white-space: nowrap;">{{this.full_name}}</td>
           <td style="text-align: center;">{{this.pay_element_type}}</td>

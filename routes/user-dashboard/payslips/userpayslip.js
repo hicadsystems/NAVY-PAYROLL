@@ -5,6 +5,7 @@
 // ============================================================
 
 const express = require("express");
+const { addPageNumbers } = require("../../../lib/pdfPageNumbers");
 const router = express.Router();
 const path = require("path");
 const fs = require("fs");
@@ -430,13 +431,13 @@ router.post("/pdf", verifyToken, async (req, res) => {
       { helpers: PAYSLIP_HELPERS },
     );
 
-    const pdf = await chromiumPdfGenerator.generateFromHTML(html, {
+    const pdf = await addPageNumbers(await chromiumPdfGenerator.generateFromHTML(html, {
       format: "A5",
       landscape: false,
       margin: { top: "5mm", right: "5mm", bottom: "5mm", left: "5mm" },
       timeout: 30000,
       priority: "high", // staff payslips go before report batches
-    });
+    }));
 
     exportFilename.setDownloadHeaders(
       res,

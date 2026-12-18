@@ -90,11 +90,10 @@ router.get("/employees-current", verifyToken, async (req, res) => {
       `
       SELECT Empl_ID, Title, Surname, OtherName
       FROM hr_employees 
-      WHERE (exittype IS NULL OR exittype = '')
-        AND (
-          DateLeft IS NULL
-          OR DateLeft = ''
-          OR DateLeft > DATE_FORMAT(CURDATE(), '%Y%m%d')
+      WHERE (
+          -- a future exit date keeps the person current until that date, whatever the exit type
+          REPLACE(COALESCE(DateLeft, ''), '-', '') > DATE_FORMAT(CURDATE(), '%Y%m%d')
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND (exittype IS NULL OR exittype = ''))
         )
         AND payrollclass = ?
       ORDER BY Empl_ID ASC
@@ -145,11 +144,10 @@ router.get("/employees-current-pages", verifyToken, async (req, res) => {
       `
       SELECT COUNT(*) as total
       FROM hr_employees 
-      WHERE (exittype IS NULL OR exittype = '')
-        AND (
-          DateLeft IS NULL
-          OR DateLeft = ''
-          OR DateLeft > DATE_FORMAT(CURDATE(), '%Y%m%d')
+      WHERE (
+          -- a future exit date keeps the person current until that date, whatever the exit type
+          REPLACE(COALESCE(DateLeft, ''), '-', '') > DATE_FORMAT(CURDATE(), '%Y%m%d')
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND (exittype IS NULL OR exittype = ''))
         )
         AND payrollclass = ?
     `,
@@ -164,11 +162,10 @@ router.get("/employees-current-pages", verifyToken, async (req, res) => {
       `
       SELECT Empl_ID, Title, Surname, OtherName 
       FROM hr_employees 
-      WHERE (exittype IS NULL OR exittype = '')
-        AND (
-          DateLeft IS NULL
-          OR DateLeft = ''
-          OR DateLeft > DATE_FORMAT(CURDATE(), '%Y%m%d')
+      WHERE (
+          -- a future exit date keeps the person current until that date, whatever the exit type
+          REPLACE(COALESCE(DateLeft, ''), '-', '') > DATE_FORMAT(CURDATE(), '%Y%m%d')
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND (exittype IS NULL OR exittype = ''))
         )
         AND payrollclass = ?
       ORDER BY Empl_ID ASC
@@ -227,11 +224,10 @@ router.get("/employees-current/search", verifyToken, async (req, res) => {
 
     // Base WHERE clause
     let whereClause = `
-      WHERE (exittype IS NULL OR exittype = '')
-        AND (
-          DateLeft IS NULL
-          OR DateLeft = ''
-          OR DateLeft > DATE_FORMAT(CURDATE(), '%Y%m%d')
+      WHERE (
+          -- a future exit date keeps the person current until that date, whatever the exit type
+          REPLACE(COALESCE(DateLeft, ''), '-', '') > DATE_FORMAT(CURDATE(), '%Y%m%d')
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND (exittype IS NULL OR exittype = ''))
         )
         AND payrollclass = ?
     `;
@@ -374,12 +370,10 @@ router.get("/employees-old", verifyToken, async (req, res) => {
       `
       SELECT Empl_ID, Title, Surname, OtherName
       FROM hr_employees 
-      WHERE ((exittype IS NOT NULL AND exittype <> '')
-          OR (
-            DateLeft IS NOT NULL
-            AND DateLeft <> ''
-            AND DateLeft <= DATE_FORMAT(CURDATE(), '%Y%m%d')
-          )) 
+      WHERE (
+          (REPLACE(COALESCE(DateLeft, ''), '-', '') <> '' AND REPLACE(COALESCE(DateLeft, ''), '-', '') <= DATE_FORMAT(CURDATE(), '%Y%m%d'))
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND exittype IS NOT NULL AND exittype <> '')
+        ) 
         AND payrollclass = ?
       ORDER BY Empl_ID ASC
       `,
@@ -418,12 +412,10 @@ router.get("/employees-old-pages", verifyToken, async (req, res) => {
       `
       SELECT COUNT(*) as total
       FROM hr_employees 
-      WHERE ((exittype IS NOT NULL AND exittype <> '')
-          OR (
-            DateLeft IS NOT NULL
-            AND DateLeft <> ''
-            AND DateLeft <= DATE_FORMAT(CURDATE(), '%Y%m%d')
-          )) 
+      WHERE (
+          (REPLACE(COALESCE(DateLeft, ''), '-', '') <> '' AND REPLACE(COALESCE(DateLeft, ''), '-', '') <= DATE_FORMAT(CURDATE(), '%Y%m%d'))
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND exittype IS NOT NULL AND exittype <> '')
+        ) 
         AND payrollclass = ?
     `,
       [payrollClass],
@@ -437,12 +429,10 @@ router.get("/employees-old-pages", verifyToken, async (req, res) => {
       `
       SELECT Empl_ID, Title, Surname, OtherName
       FROM hr_employees 
-      WHERE ((exittype IS NOT NULL AND exittype <> '')
-          OR (
-            DateLeft IS NOT NULL
-            AND DateLeft <> ''
-            AND DateLeft <= DATE_FORMAT(CURDATE(), '%Y%m%d')
-          )) 
+      WHERE (
+          (REPLACE(COALESCE(DateLeft, ''), '-', '') <> '' AND REPLACE(COALESCE(DateLeft, ''), '-', '') <= DATE_FORMAT(CURDATE(), '%Y%m%d'))
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND exittype IS NOT NULL AND exittype <> '')
+        ) 
         AND payrollclass = ?
       ORDER BY Empl_ID ASC
       LIMIT ? OFFSET ?
@@ -500,12 +490,10 @@ router.get("/employees-old/search", verifyToken, async (req, res) => {
 
     // Base WHERE clause
     let whereClause = `
-      WHERE ((exittype IS NOT NULL AND exittype <> '')
-          OR (
-            DateLeft IS NOT NULL
-            AND DateLeft <> ''
-            AND DateLeft <= DATE_FORMAT(CURDATE(), '%Y%m%d')
-          )) 
+      WHERE (
+          (REPLACE(COALESCE(DateLeft, ''), '-', '') <> '' AND REPLACE(COALESCE(DateLeft, ''), '-', '') <= DATE_FORMAT(CURDATE(), '%Y%m%d'))
+          OR (REPLACE(COALESCE(DateLeft, ''), '-', '') = '' AND exittype IS NOT NULL AND exittype <> '')
+        ) 
         AND payrollclass = ?
     `;
 

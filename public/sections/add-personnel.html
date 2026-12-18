@@ -3656,8 +3656,8 @@
   //
   // DateLeft is stored as YYYYMMDD. A future DateLeft means the person is
   // still serving until that date arrives — they belong in Current Personnel
-  // until DateLeft is today or in the past. exittype, when set, always means
-  // they've exited regardless of date (e.g. retired-restricted codes like 2210).
+  // until DateLeft is today or in the past, even when exittype is already set.
+  // exittype with no DateLeft means they have exited.
   // ─────────────────────────────────────────────────────────────────────────────
   function hasActuallyExited(dateLeftVal, exitTypeVal) {
     const exitTypeSet = !!(
@@ -3665,16 +3665,15 @@
       exitTypeVal !== null &&
       exitTypeVal !== ""
     );
-    if (exitTypeSet) return true;
-
+    // a future exit date keeps them current even with the exit type set
     if (!dateLeftVal || dateLeftVal === null || dateLeftVal === "")
-      return false;
+      return exitTypeSet;
 
     const now = new Date();
     const todayYYYYMMDD = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
 
     // Same-length zero-padded YYYYMMDD strings compare correctly with <=
-    return dateLeftVal.toString() <= todayYYYYMMDD;
+    return dateLeftVal.toString().replace(/\D/g, "").slice(0, 8) <= todayYYYYMMDD;
   }
 
   // Form submission - Collect ALL steps

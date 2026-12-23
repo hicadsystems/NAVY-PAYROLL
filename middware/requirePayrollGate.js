@@ -36,7 +36,10 @@ function tokenOf(req) {
 module.exports = function requirePayrollGate(req, res, next) {
   if (req.method === "OPTIONS" || allowed(req.path)) return next();
   const token = tokenOf(req);
-  if (!token) return res.status(401).json({ message: "No token provided" });
+  // No token: fall through. Payroll routes still enforce auth via their own
+  // verifyToken/permission guard (so they still answer 401); a path matching no
+  // route reaches the 404 handler below instead of a bare "No token provided".
+  if (!token) return next();
   let decoded;
   try {
     decoded = jwt.verify(token, SECRET);

@@ -110,6 +110,20 @@ test("a lower administrator may use an e-mailed code, once", async () => {
   assert.equal((await classLogin("LOW", ok.body.token)).status, 403);
 });
 
+test("a code that could not be sent can be asked for again at once", async () => {
+  await h.person("LOW2", { emol: "FO" });
+  const t = await signIn("LOW2");
+  const api = require("../../providers/email.api");
+  const works = api.sendOTP;
+  api.sendOTP = async () => { throw new Error("mail provider is down (test)"); };
+  const no = await step("email/send", {}, t);
+  assert.deepEqual([no.status, no.body.code], [503, "NOT_SENT"]);
+  api.sendOTP = works;
+  assert.equal((await step("email/send", {}, t)).status, 200, "no wait after a failure");
+  assert.equal((await step("email/send", {}, t)).status, 429, "but still one a minute");
+  assert.equal((await step("email/verify", { code: mailed("LOW2") }, t)).status, 200);
+});
+
 test("emolument administrators need it too, without a payroll class", async () => {
   const t = await signIn("EMO");
   const no = await h.call("GET", "/admin/my-role", 0, { token: t });

@@ -60,6 +60,8 @@ header nav a {
 /* Logo — shown on home page */
 .header-logo {
   height: 40px;
+  width: auto;
+  object-fit: contain;
   opacity: 1;
   transform: translateY(0);
   transition:

@@ -199,8 +199,8 @@ function imageSize(buf) {
 // columns, its top at the given (0-based) row. Returns false when there is no
 // usable logo.
 function addCentredLogo(workbook, ws, profile, columnWidths, topRow, heightPx) {
-  const buf = profile && profile.logoBuffer;
-  let ext = String((profile && profile.logoExtension) || "").toLowerCase();
+  const buf = profile && profile.excelLogoBuffer;
+  let ext = String((profile && profile.excelLogoExtension) || "").toLowerCase();
   if (ext === "jpg") ext = "jpeg";
   if (!buf || !["png", "jpeg", "gif"].includes(ext)) return false;
   const size = imageSize(buf);

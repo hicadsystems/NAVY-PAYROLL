@@ -17,6 +17,7 @@
 // set at sign-in (lib/pageCookie.js). Data is still checked route by route.
 // ============================================================================
 
+const fs = require("fs");
 const path = require("path");
 const pageCookie = require("../lib/pageCookie");
 const passwordSessions = require("../lib/passwordSessions");
@@ -36,6 +37,7 @@ const SECTION = {
 };
 const ANYONE = new Set(["settings", "notifications", "support"]);
 const EXT = /\.html$/;
+const PUBLIC = path.join(__dirname, "../public");
 
 function ruleFor(p) {
   if (p === "/dashboard.html") return { type: "payroll" };
@@ -79,6 +81,10 @@ module.exports = async function pageGate(req, res, next) {
     const bad = await authorise({ user_id: who.user_id, current_class: who.current_class, token_payload: who }, rule);
     if (bad) return no(bad.code, bad.message, bad.status);
     res.setHeader("Cache-Control", "no-store");
+    // A menu can name a section that has no page. Say so here: further on it
+    // would meet a route's 401 and send a signed-in person to the login page.
+    if (p.startsWith("/sections/") && !fs.existsSync(path.join(PUBLIC, p)))
+      return res.status(404).type("html").send('<div class="p-8 text-center text-gray-700">This page is not available yet.</div>');
     next();
   } catch (err) {
     console.error("Page check failed:", err.message);

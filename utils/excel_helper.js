@@ -1,5 +1,7 @@
 
 // payded excel helpers
+import fs from "node:fs";
+import csv from "csv-parser";
 
 
 export function rowSignature(row) {

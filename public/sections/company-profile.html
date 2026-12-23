@@ -31,14 +31,14 @@
   <div class="flex flex-wrap gap-2 items-center justify-between space-x-4 mb-6">
     <!-- Image with WhatsApp-style hover overlay -->
     <div class="relative group w-13 h-14">
-      <img id="companyLogo" src="" alt="Logo" class="w-13 h-14 bg-red rounded-[50%] object-contain">
+      <img id="companyLogo" src="" alt="Logo" class="h-14 object-contain">
       <div class="absolute inset-0 bg-black bg-opacity-50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer" onclick="document.getElementById('logoUpload').click()">
         <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       </div>
-      <input type="file" id="logoUpload" accept="image/*" class="hidden" onchange="handleLogoUpload(event)">
+      <input type="file" id="logoUpload" accept=".svg,.png,.jpg,.jpeg,.webp,.gif,image/svg+xml,image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="handleLogoUpload(event)">
     </div>
     <div>
       <h1 id="companyNameHeading" class="text-2xl font-bold text-gray-800">Loading...</h1>
@@ -264,81 +264,66 @@
 
   const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   
-  // Image compression function
-  function compressImage(file, maxWidth, maxHeight, quality) {
+  const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+  const MAX_LOGO_SIDE = 2000; // pixels: plenty for print, and rarely reached
+
+  function readDataUrl(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      
-      reader.onload = (e) => {
-        const img = new Image();
-        
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-
-          // Calculate new dimensions
-          if (width > height) {
-            if (width > maxWidth) {
-              height *= maxWidth / width;
-              width = maxWidth;
-            }
-          } else {
-            if (height > maxHeight) {
-              width *= maxHeight / height;
-              height = maxHeight;
-            }
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-
-          // JPEG has no transparency: a PNG/WebP/GIF/SVG logo drawn to JPEG gets a black
-          // background. Only a JPEG upload stays JPEG; everything else is saved as PNG.
-          const outType = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-
-          // Convert to base64 with compression
-          const base64 = canvas.toDataURL(outType, quality).split(',')[1];
-          resolve(base64);
-        };
-
-        img.onerror = reject;
-        img.src = e.target.result;
-      };
-
+      reader.onload = () => resolve(reader.result);
       reader.onerror = reject;
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(blob);
     });
   }
 
-  // Update handleLogoUpload to use compression
+  // The file is kept exactly as chosen (an SVG stays an SVG). Only a picture
+  // over the limits above is made smaller.
+  async function prepareLogo(file) {
+    const original = await readDataUrl(file);
+    if (file.type === 'image/svg+xml') return original;
+
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = original;
+    });
+    if (Math.max(img.width, img.height) <= MAX_LOGO_SIDE && file.size <= MAX_LOGO_BYTES) return original;
+
+    // JPEG has no transparency, so only a JPEG stays a JPEG
+    const outType = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+    for (let side = Math.min(MAX_LOGO_SIDE, Math.max(img.width, img.height)); side >= 400; side = Math.round(side * 0.8)) {
+      const scale = side / Math.max(img.width, img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const out = canvas.toDataURL(outType, 0.92);
+      if (out.length * 0.75 <= MAX_LOGO_BYTES) return out;
+    }
+    throw new Error('The picture could not be made small enough');
+  }
+
   window.handleLogoUpload = async function(event) {
     const file = event.target.files[0];
+    event.target.value = ''; // the same file can be chosen again
     if (!file) return;
 
-    // Validate file type
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file');
       return;
     }
-
-    // Validate file size (max 2MB)
-    if (file.size > 2 * 1024 * 1024) {
-      alert('Image size must be less than 2MB');
+    if (file.size > (file.type === 'image/svg+xml' ? MAX_LOGO_BYTES : 10 * 1024 * 1024)) {
+      alert(file.type === 'image/svg+xml' ? 'An SVG logo must be smaller than 2 MB' : 'Image size must be less than 10 MB');
       return;
     }
 
     try {
-      // Compress and convert to base64
-      const compressedBase64 = await compressImage(file, 500, 500, 0.85);
-
-      // Preview image
-      document.getElementById('companyLogo').src = (file.type === 'image/jpeg' ? 'data:image/jpeg;base64,' : 'data:image/png;base64,') + compressedBase64;
-
-      // Auto-save the logo
-      await saveLogoToServer(compressedBase64);
+      const dataUrl = await prepareLogo(file);
+      document.getElementById('companyLogo').src = dataUrl;
+      await saveLogoToServer(dataUrl);
     } catch (error) {
       console.error('Error processing image:', error);
       alert('Failed to process image');
@@ -439,7 +424,7 @@
     if (!currentSystemId) return;
 
     // The server decodes every stored shape of company_image (data URL, base64
-    // text, BLOB bytes) and falls back to photos/logo.png, so show its logo URL
+    // text, BLOB bytes) and falls back to photos/logo.svg, so show its logo URL
     // instead of decoding here (a BLOB holding base64 text came out broken).
     const logoEl = document.getElementById("companyLogo");
     if (logoEl) {

@@ -4234,7 +4234,7 @@
       }
 
       // Safer validation by extension
-      const allowedExtensions = [".csv", ".xlsx", ".xls"];
+      const allowedExtensions = [".csv", ".xlsx"];
       const fileName = file.name.toLowerCase();
       const isExcelOrCsv = allowedExtensions.some((ext) =>
         fileName.endsWith(ext),

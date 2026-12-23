@@ -104,7 +104,13 @@ router.post("/email/send", limits.mfaEmail, preLoginOnly, wrap(async (req, res) 
   if (!emp || !emp.email) return fail(res, 400, "NO_EMAIL", "There is no e-mail address on your record. Ask an administrator to add one.");
   const r = await mfa.emailStart(req.user_id);
   if (r.wait) return fail(res, 429, "WAIT", "A code was just sent. Wait a minute before asking for another.");
-  await require("../../providers/email.api").sendOTP({ email_address: emp.email, code: r.code });
+  try {
+    await require("../../providers/email.api").sendOTP({ email_address: emp.email, code: r.code });
+  } catch (err) {
+    console.error("❌ MFA e-mail not sent:", err.message);
+    await mfa.emailNotSent(req.user_id, r.code);
+    return fail(res, 503, "NOT_SENT", "The code could not be sent. Please try again.");
+  }
   const [name, domain] = String(emp.email).split("@");
   res.json({ ok: true, sent_to: `${name.slice(0, 2)}***@${domain}` });
 }));

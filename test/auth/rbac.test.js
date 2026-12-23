@@ -64,6 +64,28 @@ test("a route without a rule is refused, even to an administrator", async () => 
   assert.equal(res.status, 403);
 });
 
+test("without a login, no payroll route answers", async () => {
+  const open = [];
+  for (const { key, rule } of guard.seen) {
+    if (rule === "public" || rule === "handler") continue;
+    const [method, path] = key.split(" ");
+    const r = await h.call(method, path.replace(/:\w+\??/g, "x"), method === "GET" ? undefined : {});
+    if (r.status !== 401) open.push(`${key} → ${r.status}`);
+  }
+  assert.deepEqual(open, []);
+});
+
+test("a menu without a page says so instead of sending people to sign in", async () => {
+  await h.person("HIC2", { role: "HICAD" });
+  const cookie = require("../../lib/pageCookie");
+  let set = "";
+  cookie.setFrom({ secure: false, headers: {} }, { cookie: (n, v) => { set = `${n}=${v}`; }, setHeader: (n, v) => { set = String(v).split(";")[0]; }, append: (n, v) => { set = String(v).split(";")[0]; }, getHeader() {} },
+    { user_id: "HIC2", current_class: h.DB, mfa: 2, mfa_at: Math.floor(Date.now() / 1000) + 1 }, 60);
+  assert.equal((await h.call("GET", "/sections/emolument-form-processing.html", undefined, { cookie: set })).status, 404);
+  assert.equal((await h.call("GET", "/sections/department.html", undefined, { cookie: set })).status, 200);
+  assert.equal((await h.call("GET", "/sections/emolument-form-processing.html")).status, 401);
+});
+
 test("route × role", async () => {
   // Stop each route after its check, so nothing is really calculated or deleted.
   for (const route of routesOf(h.app.router.stack)) {

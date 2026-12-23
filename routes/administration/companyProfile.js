@@ -1,8 +1,42 @@
 const express = require('express');
 const router = express.Router();
+const fs = require('fs');
+const path = require('path');
 const pool = require('../../config/db'); // Your MySQL connection
 const verifyToken = require('../../middware/authentication');
 const companySettings = require('../../controllers/helpers/companySettings');
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
+// The crest's file name does not change, so its URL carries when it did.
+const CREST = path.join(__dirname, '../../public/photos/logo.svg');
+let crestUrl = null;
+function defaultLogoUrl() {
+  if (!crestUrl) {
+    let v = 0;
+    try { v = Math.floor(fs.statSync(CREST).mtimeMs).toString(36); } catch {}
+    crestUrl = `/photos/logo.svg?v=${v}`;
+  }
+  return crestUrl;
+}
+
+/** The reason a logo cannot be saved, or null. */
+async function logoProblem(value) {
+  const image = companySettings._decodeStoredImage(value);
+  if (!image) return 'The logo must be a PNG, JPEG, GIF, WebP or SVG picture.';
+  if (image.buffer.length > MAX_LOGO_BYTES) return 'The logo must be smaller than 2 MB.';
+  if (image.mime === 'image/svg+xml' && companySettings.unsafeSvg(image.buffer))
+    return 'This SVG holds scripts or links to other files. Save it again as a plain SVG, or use a PNG.';
+  // A column too small for it would cut the picture off without an error
+  const [cols] = await pool.query(
+    `SELECT CHARACTER_MAXIMUM_LENGTH AS n FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'py_paysystem' AND COLUMN_NAME = 'company_image'`,
+    [pool.getMasterDb()],
+  );
+  if (cols[0] && Number(cols[0].n) > 0 && value.length > Number(cols[0].n))
+    return 'This logo is too large for the database. Use a smaller picture.';
+  return null;
+}
 
 // ---------------------------------------------------------------------------
 // PUBLIC BRANDING (no login needed: the login screen uses it too)
@@ -21,7 +55,7 @@ router.get('/branding', async (req, res) => {
         code: p.code,
         processYear: p.processYear,
         processMonth: p.processMonth,
-        logoUrl: `/company/branding/logo?v=${p.logoVersion}`,
+        logoUrl: p.hasCustomLogo ? `/company/branding/logo?v=${p.logoVersion}` : defaultLogoUrl(),
         hasCustomLogo: p.hasCustomLogo,
       },
     });
@@ -35,7 +69,11 @@ router.get('/branding/logo', async (req, res) => {
   try {
     const p = await companySettings.getProfile();
     if (!p.logoBuffer) return res.status(404).end();
+    if (!p.hasCustomLogo) return res.redirect(302, defaultLogoUrl());
     res.setHeader('Content-Type', p.logoMime || 'image/png');
+    // An SVG opened by itself is a page: let it run and load nothing.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     // The URL carries ?v=<hash of the image>, so a new logo gets a new URL.
     res.setHeader('Cache-Control', req.query.v ? 'public, max-age=86400' : 'no-cache');
     res.send(p.logoBuffer);
@@ -54,6 +92,11 @@ router.post('/paysystem', verifyToken, async (req, res) => {
       email, box, tel, serveraddr, serverport, email_pword,
       mthly_tax, runtype, company_image, notes
     } = req.body;
+
+    if (company_image) {
+      const problem = await logoProblem(company_image);
+      if (problem) return res.status(400).json({ success: false, error: problem });
+    }
 
     const query = `
       INSERT INTO py_paysystem (
@@ -193,6 +236,8 @@ router.put('/paysystem/:id', verifyToken, async (req, res) => {
       params.push(value);
     }
     if (typeof body.company_image === 'string' && body.company_image.trim()) {
+      const problem = await logoProblem(body.company_image.trim());
+      if (problem) return res.status(400).json({ success: false, error: problem });
       sets.push('company_image = ?');
       params.push(body.company_image.trim());
     }

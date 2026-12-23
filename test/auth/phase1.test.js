@@ -91,7 +91,7 @@ after(async () => {
   await admin.query(`DROP DATABASE IF EXISTS ${DB}`);
   await admin.end().catch(() => {});
   if (server) server.close();
-  try { await require("../../config/db").end(); } catch {}
+  setImmediate(() => process.exit()); // the app's timers would keep it waiting
 });
 
 test("gate: a self-service login cannot reach payroll routes", async () => {
@@ -149,6 +149,56 @@ test("enumeration: unknown and wrong-password give the same message", async () =
   assert.equal(unknown.status, 401);
   assert.equal(wrongpw.status, 401);
   assert.equal(unknown.body.error, wrongpw.body.error);
+});
+
+test("enumeration: every refused sign-in looks the same, whatever the account", async () => {
+  const put = (id, password, extra = {}) => person(id).then(() =>
+    admin.query("UPDATE hr_employees SET ? WHERE Empl_ID = ?", [{ password, ...extra }, id]));
+  const argonHash = await argon.hash("Right-pass-1");
+  const md5 = require("crypto").createHash("md5").update("Right-pass-1").digest("hex");
+  await put("EN_OK", argonHash);
+  await put("EN_FIRST", argonHash, { force_change: 1 });
+  await put("EN_PLAIN", "Right-pass-1");
+  await put("EN_NONE", null);
+  await put("EN_LEFT", argonHash, { exittype: "RETIRED" });
+  await put("EN_MD5", md5);
+  await put("EN_BAD", Buffer.concat([Buffer.from([1]), Buffer.alloc(40, 255)]).toString("base64")); // damaged hash
+  const ids = ["EN_NOBODY", "EN_OK", "EN_FIRST", "EN_PLAIN", "EN_NONE", "EN_LEFT", "EN_MD5", "EN_BAD"];
+
+  const verify = argon.verify;
+  let checks = 0;
+  argon.verify = (...a) => { checks++; return verify(...a); };
+  try {
+    const first = await login(ids[0], "wrong");
+    for (const id of ids) {
+      checks = 0;
+      const r = await login(id, "wrong");
+      assert.deepEqual([r.status, r.body], [401, first.body], id);
+      assert.equal(checks, 1, `${id}: one argon2 check, so it takes as long as the others`);
+    }
+  } finally { argon.verify = verify; }
+
+  // With the right password the person is told what is in the way
+  for (const id of ["EN_FIRST", "EN_PLAIN"]) {
+    const r = await login(id, "Right-pass-1");
+    assert.equal(r.status, 401);
+    assert.match(r.body.error, /^Use the 'First Time\?'/);
+  }
+  assert.equal((await login("EN_LEFT", "Right-pass-1")).status, 403);
+  assert.equal((await login("EN_MD5", "Right-pass-1")).status, 200);
+  assert.equal((await admin.query("SELECT force_change f FROM hr_employees WHERE Empl_ID='EN_PLAIN'"))[0][0].f, 1);
+});
+
+test("sign-in answers and tokens hold class names, not database names", async () => {
+  await person("PAY9");
+  await admin.query(`INSERT INTO users VALUES ('PAY9','P','p9@e.test','CLERK','${DB}','active',NULL,NULL)`);
+  const { body } = await login("PAY9", "Old-pass-1");
+  assert.deepEqual(body.available_classes, [{ id: "OFFICERS", name: "OFFICERS" }]);
+  assert.equal(body.user.primary_class, "OFFICERS");
+  const claims = Buffer.from(body.token.split(".")[1], "base64url").toString();
+  assert.ok(!(JSON.stringify(body) + claims).includes(DB));
+  const cls = await call("POST", "/api/users/login", { user_id: "PAY9", payroll_class: body.available_classes[0].id }, { token: body.token });
+  assert.equal(cls.status, 200, "the name works at class login");
 });
 
 test("a leaver is blocked by leaving date alone (no exit type)", async () => {

@@ -2,7 +2,7 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
-const XLSX = require("xlsx");
+const { verifySheet, readSheets } = require("../../lib/sheetReader");
 const csv = require("csv-parser");
 const fs = require("fs");
 const path = require("path");
@@ -30,13 +30,14 @@ const upload = multer({
   storage: storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
+    // .xls only so that verifySheet can say what to do with it
     const allowedExtensions = [".xlsx", ".xls", ".csv"];
     const ext = path.extname(file.originalname).toLowerCase();
 
     if (allowedExtensions.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error("Only .xlsx, .xls, and .csv files are allowed"));
+      cb(new Error("Only .xlsx and .csv files are allowed"));
     }
   },
 });
@@ -50,16 +51,8 @@ const FIELD_MAPPING = {
 };
 
 // Helper: Parse Excel file (headers on row 4, data from row 5)
-function parseExcelFile(filePath) {
-  const workbook = XLSX.readFile(filePath, { cellDates: false });
-  const sheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[sheetName];
-
-  const allData = XLSX.utils.sheet_to_json(worksheet, {
-    header: 1,
-    raw: true,
-    defval: "",
-  });
+async function parseExcelFile(filePath) {
+  const [{ rows: allData }] = await readSheets(filePath);
 
   const headers = allData[3]; // Row 4 (0-indexed = 3)
 
@@ -196,6 +189,7 @@ router.post(
   "/batch-upload",
   verifyToken,
   upload.single("file"),
+  verifySheet,
   async (req, res) => {
     let filePath = null;
 
@@ -213,7 +207,7 @@ router.post(
       if (fileExt === ".csv") {
         rawData = await parseCSVFile(filePath);
       } else {
-        rawData = parseExcelFile(filePath);
+        rawData = await parseExcelFile(filePath);
       }
 
       if (!rawData || rawData.length === 0) {

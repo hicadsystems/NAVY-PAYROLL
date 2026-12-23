@@ -9,10 +9,13 @@
 //
 // If the table is empty, unreachable or a field is blank, the values below
 // (and public/photos/logo.png) are used, so a report never comes out blank.
+// Web pages use the vector crest, public/photos/logo.svg, instead of the PNG.
 //
 //   const companySettings = require("../helpers/companySettings");
 //   const p = await companySettings.getProfile();
 //   p.name, p.address, p.logo (data URL), p.logoBuffer, p.logoExtension, p.code
+//   p.excelLogoBuffer, p.excelLogoExtension: the logo as Excel can hold it (an
+//   uploaded SVG or WebP as a PNG)
 //
 //   // Handlebars templates get these keys automatically (see
 //   // reportsFallbackController.generatePDFWithFallback):
@@ -51,8 +54,9 @@ function sniffMime(buf) {
     buf.toString("ascii", 8, 12) === "WEBP"
   )
     return "image/webp";
-  const head = buf.toString("utf8", 0, Math.min(buf.length, 256)).trim().toLowerCase();
-  if (head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"))) return "image/svg+xml";
+  // Drawing programs put a declaration, comments and a DOCTYPE before <svg>
+  const head = buf.toString("utf8", 0, Math.min(buf.length, 8192)).replace(/^\uFEFF/, "").trim();
+  if (/^(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE svg[^>[]*(\[[^\]]*\])?\s*>\s*)*<svg[\s>]/i.test(head)) return "image/svg+xml";
   return null;
 }
 
@@ -96,6 +100,14 @@ function decodeStoredImage(value) {
   const mime = sniffMime(buffer) || (declaredMime && MIME_EXT[declaredMime] ? declaredMime : null);
   if (!mime) return null;
   return { buffer, mime };
+}
+
+/** An SVG that could run a script or load something from elsewhere. */
+function unsafeSvg(buffer) {
+  const s = buffer.toString("utf8");
+  return /<\s*(script|foreignObject|iframe|object|embed)\b/i.test(s) || /[\s"'/]on[a-z]+\s*=/i.test(s) ||
+    /javascript:|<!ENTITY/i.test(s) || /(href|src)\s*=\s*["']?\s*(?!["'#\s]|data:image\/(png|jpe?g|gif|webp))/i.test(s) ||
+    /url\(\s*["']?\s*(?!["'#\s])/i.test(s) || /@import/i.test(s);
 }
 
 let fileLogoCache = null;
@@ -171,6 +183,8 @@ function buildProfile(row) {
     logoBuffer,
     logoMime,
     logoExtension: MIME_EXT[logoMime] || "png",
+    excelLogoBuffer: logoBuffer,
+    excelLogoExtension: MIME_EXT[logoMime] || "png",
     logoVersion,
     hasCustomLogo: !!stored,
     isFallback: !row || row.Id == null,
@@ -180,6 +194,25 @@ function buildProfile(row) {
     companyAddress: address,
     logoDataUrl: logo,
   };
+}
+
+// Excel holds PNG, JPEG and GIF only.
+async function addExcelLogo(profile) {
+  if (!["image/svg+xml", "image/webp"].includes(profile.logoMime)) return profile;
+  try {
+    const sharp = require("sharp");
+    const svg = profile.logoMime === "image/svg+xml";
+    const { height } = svg ? await sharp(profile.logoBuffer).metadata() : {};
+    profile.excelLogoBuffer = await sharp(profile.logoBuffer, svg ? { density: Math.min(2400, Math.max(72, (72 * 800) / (height || 800))) } : {})
+      .resize({ height: 800, width: 1600, fit: "inside", withoutEnlargement: !svg }).png().toBuffer();
+    profile.excelLogoExtension = "png";
+  } catch (e) {
+    console.error("Company profile: logo could not be converted for Excel:", e.message);
+    const d = readDefaultLogo();
+    profile.excelLogoBuffer = d.buffer;
+    profile.excelLogoExtension = MIME_EXT[d.mime] || "png";
+  }
+  return profile;
 }
 
 class CompanySettingsHelper {
@@ -197,7 +230,7 @@ class CompanySettingsHelper {
       // rawQuery + a qualified table name: works with or without a logged-in
       // session (login page, e-mails, background jobs).
       const [rows] = await pool.rawQuery(`SELECT * FROM ${masterTable("py_paysystem")} ORDER BY Id LIMIT 1`);
-      const profile = buildProfile(rows && rows[0]);
+      const profile = await addExcelLogo(buildProfile(rows && rows[0]));
       this._profile = profile;
       this._expires = Date.now() + CACHE_TTL_MS;
       return profile;
@@ -296,5 +329,6 @@ class CompanySettingsHelper {
 const instance = new CompanySettingsHelper();
 instance._decodeStoredImage = decodeStoredImage; // exported for tests
 instance._buildProfile = buildProfile;
+instance.unsafeSvg = unsafeSvg;
 instance.masterTable = masterTable;
 module.exports = instance;

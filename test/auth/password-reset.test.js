@@ -27,7 +27,8 @@ const jwt = require("jsonwebtoken");
 const argon = require("argon2");
 const mysql = require("mysql2/promise");
 
-let admin, server, base, lastOtp, lastLink;
+let admin, server, base, lastOtp;
+let mailDown = false;
 let ipCounter = 0;
 
 /** Each call comes from a new address unless `ip` is given. */
@@ -100,9 +101,9 @@ before(async () => {
     try { await pool.rawQuery("SELECT 1"); if (pool.getMasterDb()) break; } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
-  require("../../providers/email.api").sendOTP = async ({ code }) => { lastOtp = code; };
-  require("../../providers/email").sendMessage = async ({ html }) => {
-    lastLink = html.match(/token=([0-9a-f]{64})/)[1];
+  require("../../providers/email.api").sendOTP = async ({ code }) => {
+    if (mailDown) throw new Error("mail provider is down (test)");
+    lastOtp = code;
   };
 
   const app = express();
@@ -157,17 +158,48 @@ test("the OTP itself is not accepted as proof (old reset-password format)", asyn
   for (const t of tries) assert.notEqual((await auth("reset-password", t)).status, 200);
 });
 
-test("OTP: cancelled after 3 wrong tries, even when sent at once", async () => {
+test("OTP: an address gets 3 wrong tries, even when sent at once", async () => {
   await person("NN/005");
   const otp = await requestOtp("NN/005");
-  const r = await Promise.all(Array.from({ length: 8 }, () => checkOtp("NN/005", wrong(otp))));
+  const ip = "10.3.0.5";
+  const r = await Promise.all(Array.from({ length: 8 }, () => checkOtp("NN/005", wrong(otp), { ip })));
   assert.equal(r.filter((x) => x.body.reason === "invalid").length, 2);
   assert.equal(r.filter((x) => x.body.reason === "locked").length, 6);
-  assert.equal((await checkOtp("NN/005", otp)).body.reason, "locked", "the right code is dead too");
-  assert.equal((await row("NN/005")).reset_hash, null);
+  assert.equal((await checkOtp("NN/005", otp, { ip })).body.reason, "locked", "not even the right code");
 
   const again = await requestOtp("NN/005");
-  assert.equal((await checkOtp("NN/005", again)).status, 200, "a new code works");
+  assert.equal((await checkOtp("NN/005", again, { ip })).status, 200, "a new code works");
+});
+
+test("OTP: a stranger cannot cancel someone else's reset", async () => {
+  await person("NN/015");
+  const otp = await requestOtp("NN/015");
+  for (let i = 0; i < 5; i++) await checkOtp("NN/015", wrong(otp), { ip: "10.3.1.1" });
+  assert.equal((await checkOtp("NN/015", otp, { ip: "10.3.1.2" })).status, 200, "the member's own code still works");
+});
+
+test("OTP: 30 wrong tries from anywhere cancel the code", async () => {
+  await person("NN/016");
+  const otp = await requestOtp("NN/016");
+  const r = [];
+  for (let i = 0; i < 31; i++) r.push((await checkOtp("NN/016", wrong(otp), { ip: `10.3.2.${i + 1}` })).body.reason);
+  assert.deepEqual([r[28], r[29], r[30]], ["invalid", "locked", "locked"]);
+  assert.equal((await checkOtp("NN/016", otp, { ip: "10.3.3.1" })).body.reason, "locked");
+  assert.equal((await row("NN/016")).reset_hash, null);
+});
+
+test("a mail failure looks the same as an unknown account", async () => {
+  await person("NN/017");
+  mailDown = true;
+  const known = await auth("forgot-password-otp", { user_id: "NN/017", email: "nn/017@example.test" });
+  mailDown = false;
+  const unknown = await auth("forgot-password-otp", { user_id: "NN/NONE", email: "x@example.test" });
+  assert.deepEqual([known.status, known.body.message], [200, unknown.body.message]);
+  assert.equal(unknown.status, 200);
+});
+
+test("the reset-link routes are gone", async () => {
+  for (const p of ["forgot-password", "verify-reset-token"]) assert.equal((await auth(p, { user_id: "NN/001", email: "x@e.test", token: "x" })).status, 404);
 });
 
 test("codes expire", async () => {
@@ -183,15 +215,6 @@ test("codes expire", async () => {
   assert.equal(body.expires_in, 180);
   await past();
   assert.equal((await setPassword("NN/006", body.reset_code)).body.reason, "code_expired");
-});
-
-test("reset link: exchanged once", async () => {
-  await person("NN/007");
-  await auth("forgot-password", { user_id: "NN/007", email: "nn/007@example.test" });
-  const r = await auth("verify-reset-token", { token: lastLink });
-  assert.equal(r.status, 200);
-  assert.equal((await auth("verify-reset-token", { token: lastLink })).status, 400);
-  assert.equal((await setPassword(r.body.user_id, r.body.reset_code)).status, 200);
 });
 
 test("first login: set a password via the email code; the account-number path is closed", async () => {

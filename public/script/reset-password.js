@@ -1,7 +1,6 @@
 // script/reset-password.js
 // Vanilla JS — no frameworks. Forgot password: sets the password with the
-// one-time reset_code from the OTP page, or from the ?token= of an e-mailed
-// link, which is exchanged for one here.
+// one-time reset_code from the OTP page.
 
 (() => {
   const checkingState = document.getElementById("checking-state");
@@ -109,49 +108,7 @@
     showState(invalidState);
   }
 
-  async function loadProof() {
-    const token = new URLSearchParams(window.location.search).get("token");
-
-    if (token) {
-      try {
-        const res = await fetch(`/auth/users/verify-reset-token`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-        const data = await res.json();
-        if (res.ok) {
-          sessionStorage.setItem(
-            "password_reset",
-            JSON.stringify({
-              user_id: data.user_id,
-              reset_code: data.reset_code,
-            }),
-          );
-          // The link works once: drop it so that a refresh uses the saved proof
-          window.history.replaceState(null, "", window.location.pathname);
-        } else if (data.reason === "rate_limited") {
-          return showInvalid("Please Wait", data.error);
-        } else if (data.reason === "server_error") {
-          return showInvalid(
-            "Something Went Wrong",
-            "We could not verify this link right now. Please try again shortly.",
-          );
-        } else {
-          return showInvalid(
-            data.reason === "expired" ? "Link Expired" : "Invalid Link",
-            "This reset link has expired or was already used. Please request a new password reset.",
-          );
-        }
-      } catch (err) {
-        console.error("Link verification failed:", err);
-        return showInvalid(
-          "Connection Error",
-          "Could not reach the server. Check your connection and try again.",
-        );
-      }
-    }
-
+  function loadProof() {
     try {
       proof = JSON.parse(sessionStorage.getItem("password_reset"));
     } catch {}

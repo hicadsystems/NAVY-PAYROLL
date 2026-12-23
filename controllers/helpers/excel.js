@@ -46,8 +46,8 @@ class GenericExcelExporter {
       company: {
         name: p.name,
         address: p.address,
-        logoBuffer: p.logoBuffer,
-        logoExtension: p.logoExtension,
+        logoBuffer: p.excelLogoBuffer,
+        logoExtension: p.excelLogoExtension,
       },
     };
     return this.config.company;

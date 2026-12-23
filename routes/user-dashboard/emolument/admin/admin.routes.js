@@ -61,7 +61,7 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
-const XLSX = require("xlsx");
+const { verifySheet, readSheets } = require("../../../../lib/sheetReader");
 const pool = require("../../../../config/db");
 const config = require("../../../../config");
 const verifyToken = require("../../../../middware/authentication");
@@ -137,19 +137,13 @@ function parseCsvBuffer(buf, mapHeaderKey) {
 }
 
 /**
- * Parses an .xlsx/.xls buffer. Scans the first few rows of the first
+ * Parses an .xlsx buffer. Scans the first few rows of the first
  * sheet to find the real header row (skipping title/subtitle banner
  * rows like the "<COMPANY> E-EMOLUMENT" template), then maps every
  * row after it using the supplied header mapper.
  */
-function parseXlsxBuffer(buf, mapHeaderKey) {
-  const wb = XLSX.read(buf, { type: "buffer" });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  const raw = XLSX.utils.sheet_to_json(sheet, {
-    header: 1,
-    defval: "",
-    raw: false,
-  });
+async function parseXlsxBuffer(buf, mapHeaderKey) {
+  const [{ rows: raw }] = await readSheets(buf, { text: true });
 
   let headerRowIdx = -1;
   let keyMap = [];
@@ -181,7 +175,7 @@ function parseXlsxBuffer(buf, mapHeaderKey) {
  * @param {Record<string,string[]>} aliasMap   canonicalKey → accepted header spellings
  * @param {string[]} requiredKeys              row is dropped unless all of these are present
  */
-function parseTabularFile(file, aliasMap, requiredKeys) {
+async function parseTabularFile(file, aliasMap, requiredKeys) {
   const name = (file.originalname || "").toLowerCase();
   const ext = name.slice(name.lastIndexOf(".") + 1);
   const mapHeaderKey = makeHeaderMapper(aliasMap);
@@ -189,8 +183,8 @@ function parseTabularFile(file, aliasMap, requiredKeys) {
   let rows;
   if (ext === "csv") {
     rows = parseCsvBuffer(file.buffer, mapHeaderKey);
-  } else if (ext === "xlsx" || ext === "xls") {
-    rows = parseXlsxBuffer(file.buffer, mapHeaderKey);
+  } else if (ext === "xlsx") {
+    rows = await parseXlsxBuffer(file.buffer, mapHeaderKey);
   } else {
     throw new Error("Unsupported file type. Use .csv or .xlsx.");
   }
@@ -311,12 +305,12 @@ router.get("/roles/template", async (req, res) => {
 
 // POST /admin/roles/bulk-upload
 // multipart/form-data, field "file" — .csv or .xlsx
-router.post("/roles/bulk-upload", upload.single("file"), async (req, res) => {
+router.post("/roles/bulk-upload", upload.single("file"), verifySheet, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "No file uploaded." });
 
   let records;
   try {
-    records = parseTabularFile(req.file, ROLE_HEADER_ALIASES, ROLE_REQUIRED);
+    records = await parseTabularFile(req.file, ROLE_HEADER_ALIASES, ROLE_REQUIRED);
   } catch (err) {
     return res
       .status(400)
@@ -546,12 +540,13 @@ router.post("/personnel/change-svcno", async (req, res) => {
 router.post(
   "/personnel/batch-upload",
   upload.single("file"),
+  verifySheet,
   async (req, res) => {
     let records;
 
     if (req.file) {
       try {
-        records = parseTabularFile(
+        records = await parseTabularFile(
           req.file,
           PERSONNEL_HEADER_ALIASES,
           PERSONNEL_REQUIRED,
@@ -597,12 +592,13 @@ router.post(
 router.post(
   "/personnel/commission-upload",
   upload.single("file"),
+  verifySheet,
   async (req, res) => {
     let records;
 
     if (req.file) {
       try {
-        records = parseTabularFile(
+        records = await parseTabularFile(
           req.file,
           COMMISSION_HEADER_ALIASES,
           COMMISSION_REQUIRED,

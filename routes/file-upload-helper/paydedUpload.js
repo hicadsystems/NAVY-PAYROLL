@@ -2,9 +2,8 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
-const XLSX = require("xlsx");
+const { verifySheet, readSheets } = require("../../lib/sheetReader");
 const ExcelJS = require("exceljs");
-const csv = require("csv-parser");
 const fs = require("fs");
 const path = require("path");
 const pool = require("../../config/db"); // mysql2 pool
@@ -41,13 +40,14 @@ const upload = multer({
   storage: storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
+    // .xls only so that verifySheet can say what to do with it
     const allowedExtensions = [".xlsx", ".xls", ".csv"];
     const ext = path.extname(file.originalname).toLowerCase();
 
     if (allowedExtensions.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error("Only .xlsx, .xls, and .csv files are allowed"));
+      cb(new Error("Only .xlsx and .csv files are allowed"));
     }
   },
 });
@@ -71,12 +71,11 @@ const PAYCLASS_MAPPING = {
 };
 
 // Helper function to parse Excel file
-function parseExcelFile(filePath) {
-  const workbook = XLSX.readFile(filePath);
+async function parseExcelFile(filePath) {
 
   const allData = [];
 
-  for (const sheetName of workbook.SheetNames) {
+  for (const { name: sheetName, rows: sheetData } of await readSheets(filePath)) {
     // if sheetName has INACTIVE or NONEXISTENT, skip it
     if (
       sheetName.toLowerCase().includes("inactive") ||
@@ -86,13 +85,6 @@ function parseExcelFile(filePath) {
       console.log(`⚠️ Skipping sheet "${sheetName}" due to name filter`);
       continue;
     }
-    const worksheet = workbook.Sheets[sheetName];
-    // Convert entire sheet to JSON with row arrays
-    const sheetData = XLSX.utils.sheet_to_json(worksheet, {
-      header: 1, // Return arrays instead of objects
-      defval: "", // Default value for empty cells
-    });
-
     if (sheetData.length < 5) continue; // update to adequate number
 
     // Row 4 (index 3) contains the actual column headers
@@ -259,6 +251,7 @@ router.post(
   "/batch-upload",
   verifyToken,
   upload.single("file"),
+  verifySheet,
   async (req, res) => {
     let filePath = null;
     let connection = null; // ADD THIS - declare connection at top level
@@ -283,8 +276,7 @@ router.post(
       if (fileExt === ".csv") {
         rawData = (await parseCSVFile(filePath)).map(normalize);
       } else {
-        rawData = parseExcelFile(filePath).map(normalize);
-        console.log("raw data", rawData);
+        rawData = (await parseExcelFile(filePath)).map(normalize);
       }
 
       if (!rawData || rawData.length === 0) {

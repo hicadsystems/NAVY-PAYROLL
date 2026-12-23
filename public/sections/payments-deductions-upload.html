@@ -204,12 +204,11 @@
           <input
             type="file"
             id="batchFile"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.csv"
             class="mt-1 block w-full border border-blue-300 bg-white rounded-lg px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
           />
           <p class="text-xs text-gray-500 mt-2">
-            Only <span class="font-semibold">.xlsx</span>,
-            <span class="font-semibold">.xls</span> or
+            Only <span class="font-semibold">.xlsx</span> or
             <span class="font-semibold">.csv</span> files are allowed.
             <button
               type="button"
@@ -1227,7 +1226,7 @@
                 left: 0;
                 width: 100%;
                 height: 100%;
-                background-image: url('${((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png'}');
+                background-image: url('${((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.svg'}');
                 background-size: auto 100%;
                 background-repeat: no-repeat;
                 background-position: center center;
@@ -1328,7 +1327,7 @@
                     height: 100%;
                     top: 0;
                     left: 0;
-                    background-image: url('${((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png'}');
+                    background-image: url('${((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.svg'}');
                     background-size: auto 100%;
                     background-repeat: no-repeat;
                     background-position: center center;

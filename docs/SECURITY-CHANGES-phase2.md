@@ -1,6 +1,6 @@
 # NNCPO / Navy Payroll: Security changes (Phase 2)
 
-Status: **written and tested on a copy; NOT deployed, not committed.**
+Status: **deployed (December 2026).** Later changes: `SECURITY-CHANGES-followups.md`.
 Needs one database migration and one new npm package (`qrcode`).
 
 Tests: `AUTH_E2E=1 npm run test:auth` passes 50 of 50 on MariaDB 10.6, including
@@ -143,10 +143,10 @@ Going back: put the old code back first (revert on `master`), then
 Not at month end.
 
 ## 5. Not done
-- Spreadsheet uploaders: `fileSniff` and replacing the `xlsx` library.
+- ~~Spreadsheet uploaders: `fileSniff` and replacing the `xlsx` library.~~ Done, see `SECURITY-CHANGES-followups.md`.
 - Removing `unsafe-inline` from the Content-Security-Policy.
 - Closing dormant and leaver accounts automatically.
 - Stopping an FO from changing ordinary staff e-mails without the person's say (later).
 - One person entering and another approving the same payment (decided: not for now).
 - Emolument admins still have one all-or-nothing role on the server.
-- The remediation-plan documents have not been updated.
+- The remediation-plan documents have not been updated. (Those in this repo now are.)

@@ -375,7 +375,7 @@
         ? `Download ${arr.length} Payslips (${format.toUpperCase()})`
         : 'Download PDF';
 
-      fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png')
+      fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.svg')
         .then(r => r.blob())
         .then(blob => new Promise(resolve => {
           const reader = new FileReader();
@@ -534,7 +534,7 @@
 
     // ── Build full HTML document ───────────────────────────────────
     function buildConsolidatedHTML(employees, logoDataUrl) {
-      const logoUrl = logoDataUrl || 'photos/logo.png';
+      const logoUrl = logoDataUrl || 'photos/logo.svg';
       const payDate = fmtDate(new Date().toISOString());
       const selectedOption = payrollClassSelect.options[payrollClassSelect.selectedIndex];
       const className = (selectedOption && selectedOption.text) ? selectedOption.text : '';

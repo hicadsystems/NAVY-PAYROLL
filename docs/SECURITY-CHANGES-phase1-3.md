@@ -1,7 +1,7 @@
 # NNCPO / Navy Payroll — Security changes (Phase 1 & 3)
 
-Status: **written and tested on a copy; NOT deployed.** No database migration is
-required. Automated tests: `AUTH_E2E=1 npm run test:auth` (25 tests, all passing
+Status: **deployed (December 2026).** Later changes, some of which replace what is
+written here: `SECURITY-CHANGES-followups.md`. No database migration is required. Automated tests: `AUTH_E2E=1 npm run test:auth` (25 tests, all passing
 on MySQL/MariaDB).
 
 This records every file added or changed for the password/login hardening and
@@ -55,7 +55,8 @@ All auth routes are limited **by network (IP) address only** (`middware/authLimi
 | `set-password` / `reset-password` | 50 | 15 min | failures only |
 | payroll forgot (`users.js`) | 50 | 15 min | failures only |
 
-Plus the OTP itself is cancelled after **3 wrong entries**.
+Plus **3 wrong entries** of an OTP per address, and 30 from all addresses together, which
+cancels it. (Until the follow-ups: 3 in all.) The reset-link routes in this table are gone.
 
 **Why IP, not service number.** A limit keyed to the service number could be
 abused: service numbers are printed on payslips and are not secret, so an
@@ -106,8 +107,8 @@ OTP cap and the 3-minute code still limit damage.
     tries (was 5).
 
 Not changed (still open, for later): the Content-Security-Policy still allows
-inline scripts (needs nonces); the spreadsheet batch uploaders are not yet wired
-to `fileSniff` and the `xlsx` library is not yet replaced; all of Phase 2.
+inline scripts (needs nonces). Done since: the spreadsheet uploaders and the `xlsx`
+library (`SECURITY-CHANGES-followups.md`), and Phase 2.
 
 ## 5. Deploying
 - No migration.

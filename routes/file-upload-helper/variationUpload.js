@@ -5,7 +5,7 @@
 //
 //   GET  /template  Excel template: a Variations sheet to fill in (with drop-down
 //                   lists), the payment types of this payroll class, and notes.
-//   POST /upload    form field "file" (.xlsx, .xls or .csv). Each row holds
+//   POST /upload    form field "file" (.xlsx or .csv). Each row holds
 //                   Service No | Payment Type | Action (Add/Deduct) | Amount.
 //
 // A variation is a py_payded row with amtad = 'Add' or 'Deduct' and amt = the
@@ -33,13 +33,14 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
-const XLSX = require("xlsx");
+const { parse: parseCsv } = require("csv-parse/sync");
 const ExcelJS = require("exceljs");
 const path = require("path");
 const pool = require("../../config/db");
 const verifyToken = require("../../middware/authentication");
 const companySettings = require("../../controllers/helpers/companySettings");
 const exportFilename = require("../../controllers/helpers/exportFilename");
+const { verifySheet, readSheets } = require("../../lib/sheetReader");
 const { assertHierarchyAccess } = require("../../middware/hierarchyGuard");
 
 const MAX_ROWS = 5000;
@@ -67,7 +68,7 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname || "").toLowerCase();
     if ([".xlsx", ".xls", ".csv"].includes(ext)) return cb(null, true);
-    cb(new Error("Only .xlsx, .xls and .csv files can be uploaded"));
+    cb(new Error("Only .xlsx and .csv files can be uploaded"));
   },
 });
 
@@ -337,15 +338,20 @@ function parseAmount(v) {
   return Math.round(parseFloat(s) * 100) / 100;
 }
 
-function readRows(buffer, filename) {
+/** CSV lines as arrays of text, so service numbers such as 00123 stay as typed. */
+function readCsv(buffer) {
+  const first = buffer.toString("utf8", 0, 4096).split(/\r?\n/).find((l) => l.trim()) || "";
+  const delimiter = [",", ";", "\t"].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  return parseCsv(buffer, { bom: true, delimiter, relax_column_count: true, relax_quotes: true, skip_empty_lines: false });
+}
+
+async function readRows(buffer, filename) {
   const isCsv = path.extname(filename || "").toLowerCase() === ".csv";
-  // raw for CSV keeps service numbers such as 00123 as typed
-  const wb = XLSX.read(buffer, { type: "buffer", raw: isCsv, cellDates: false });
+  const sheets = isCsv ? [{ name: "CSV", rows: readCsv(buffer) }] : await readSheets(buffer);
   const out = [];
   let sheetsWithHeader = 0;
-  for (const name of wb.SheetNames) {
+  for (const { name, rows } of sheets) {
     if (!isCsv && SKIP_SHEET.test(name.trim())) continue;
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "", raw: true, blankrows: true });
     const header = findHeader(rows);
     if (!header) continue;
     sheetsWithHeader++;
@@ -369,6 +375,7 @@ router.post(
   "/upload",
   verifyToken,
   receiveFile,
+  verifySheet,
   inUserSession(async (req, res) => {
     if (!req.file) return res.status(400).json({ success: false, error: "Choose a file to upload (field name: file)" });
 
@@ -390,7 +397,7 @@ router.post(
 
     let parsed;
     try {
-      parsed = readRows(req.file.buffer, req.file.originalname);
+      parsed = await readRows(req.file.buffer, req.file.originalname);
     } catch (err) {
       return res.status(400).json({ success: false, error: `The file could not be read: ${err.message}` });
     }

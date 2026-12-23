@@ -282,6 +282,9 @@
           // _ppwd no longer needed after successful class login
           sessionStorage.removeItem('_ppwd');
 
+          // Every step is passed (script/login-success.js)
+          closePayrollModal();
+          if (window.LoginSuccess) await LoginSuccess.show();
           window.location.href = '/dashboard.html';
         } else if (data.code === 'MFA_REQUIRED') {
           window.location.href = '/verify-2fa.html';

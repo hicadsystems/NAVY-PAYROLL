@@ -115,8 +115,6 @@ document
       // No payroll_class — that's picked later on the dashboard
     };
 
-    console.log(">>> Sending pre-login payload:", loginData);
-
     try {
       const res = await fetch("/auth/users/pre-login", {
         method: "POST",
@@ -125,60 +123,37 @@ document
       });
 
       const data = await res.json();
-      console.log(">>> Pre-login response:", data);
 
       if (res.ok) {
-        // Show success popup
-        const popup = document.getElementById("loginSuccessPopup");
-        const spinner = document.getElementById("loginSpinner");
-        const message = document.getElementById("loginMessage");
+        // Save token & user info to localStorage
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("pre_login_token", data.token);
+        localStorage.setItem("user_id", data.user.user_id);
+        localStorage.setItem("full_name", data.user.full_name);
+        localStorage.setItem("role", data.user.role);
+        localStorage.setItem("class", data.user.primary_class);
 
-        popup.classList.remove("hidden");
-        spinner.innerHTML = `
-        <div class="relative w-10 h-10">
-          <div class="absolute left-1 w-[6px] bg-blue-600 rounded animate-grow-up"></div>
-          <div class="absolute right-1 w-[6px] bg-blue-600 rounded animate-grow-down"></div>
-          <div class="absolute top-1/2 left-1 h-[6px] bg-blue-600 rounded animate-expand -translate-y-1/2"></div>
-        </div>
-      `;
+        // Store capabilities so dashboard knows what to show
+        localStorage.setItem("capabilities", JSON.stringify(data.capabilities));
 
-        message.textContent = "Logging you in...";
+        // For the class picker on the dashboard (Login 2). This tab only.
+        sessionStorage.setItem(
+          "_classes",
+          JSON.stringify(data.available_classes || []),
+        );
+        sessionStorage.setItem("_pid", encryptVal(data.user.user_id));
 
-        setTimeout(() => {
-          spinner.classList.add("hidden");
-          message.innerHTML = `<span class="text-green-600">✔ Login successful!</span>`;
-        }, 1200);
+        // Administrators and officers are not signed in yet: the second step
+        // comes first, and that page shows the success popup.
+        if (data.mfa_required) {
+          LoginSuccess.wait("Verifying…");
+          window.location.href = "verify-2fa.html";
+          return;
+        }
 
-        setTimeout(() => {
-          popup.classList.add("hidden");
-
-          // Save token & user info to localStorage
-          localStorage.setItem("token", data.token);
-          localStorage.setItem("pre_login_token", data.token);
-          localStorage.setItem("user_id", data.user.user_id);
-          localStorage.setItem("full_name", data.user.full_name);
-          localStorage.setItem("role", data.user.role);
-          localStorage.setItem("class", data.user.primary_class);
-
-          // Store capabilities so dashboard knows what to show
-          localStorage.setItem(
-            "capabilities",
-            JSON.stringify(data.capabilities),
-          );
-
-          // Encrypt and store credentials temporarily in sessionStorage
-          // so dashboard modal can complete Login 2 flow with class selection.
-          // Wiped immediately after /api/users/login succeeds.
-          sessionStorage.setItem(
-            "_classes",
-            JSON.stringify(data.available_classes || []),
-          );
-          sessionStorage.setItem("_pid", encryptVal(data.user.user_id));
-
-          // Go to user dashboard — NOT the payroll dashboard
-          // (administrators confirm their second step first)
-          window.location.href = data.mfa_required ? "verify-2fa.html" : "user-dashboard.html";
-        }, 2500);
+        // Go to user dashboard — NOT the payroll dashboard
+        await LoginSuccess.show();
+        window.location.href = "user-dashboard.html";
       } else {
         await AlertModal.show({
           type: "error",

@@ -1,7 +1,7 @@
 const express = require("express");
 const multer = require("multer");
 const ExcelJS = require("exceljs");
-const XLSX = require("xlsx");
+const { verifySheet, readSheets } = require("../../lib/sheetReader");
 const csv = require("csv-parser");
 const fs = require("fs");
 const path = require("path");
@@ -35,13 +35,14 @@ const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
+    // .xls only so that verifySheet can say what to do with it
     const allowedExtensions = [".xlsx", ".xls", ".csv"];
     const ext = path.extname(file.originalname).toLowerCase();
 
     if (allowedExtensions.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error("Only .xlsx, .xls, and .csv files are allowed"));
+      cb(new Error("Only .xlsx and .csv files are allowed"));
     }
   },
 });
@@ -77,17 +78,10 @@ const PAYCLASS_MAPPING = {
 };
 
 // Helper function to parse Excel file(multi-sheet)
-function parseExcelFile(filePath) {
-  const workbook = XLSX.readFile(filePath);
+async function parseExcelFile(filePath) {
   const allData = [];
 
-  for (const sheetName of workbook.SheetNames) {
-    const worksheet = workbook.Sheets[sheetName];
-    const sheetData = XLSX.utils.sheet_to_json(worksheet, {
-      header: 1,
-      defval: "",
-    });
-
+  for (const { name: sheetName, rows: sheetData } of await readSheets(filePath)) {
     if (!sheetData[1] || sheetData.length < 4) continue;
 
     const headers = sheetData[1]
@@ -173,7 +167,7 @@ async function currentPayrollPeriod(company) {
   return company ? { year: company.processYear, month: company.processMonth } : null;
 }
 
-router.post("/", verifyToken, upload.single("file"), async (req, res) => {
+router.post("/", verifyToken, upload.single("file"), verifySheet, async (req, res) => {
   try {
     let filePath = null;
     if (!req.file) {
@@ -188,7 +182,7 @@ router.post("/", verifyToken, upload.single("file"), async (req, res) => {
     if (fileExt === ".csv") {
       rawData = (await parseCSVFile(filePath)).map(normalize);
     } else {
-      rawData = parseExcelFile(filePath).map(normalize);
+      rawData = (await parseExcelFile(filePath)).map(normalize);
     }
 
     if (!rawData || rawData.length === 0) {

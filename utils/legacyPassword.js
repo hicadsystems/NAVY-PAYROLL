@@ -103,82 +103,6 @@ async function hashPassword(password) {
 }
 
 /**
- * DEBUG: recompute what the stored technique WOULD produce for `password`,
- * reusing the salt/params embedded in `stored` so the output is directly
- * comparable to `stored`. Returns { computed, comparable, matches }.
- *
- *   - md5      : unsalted, fully reproducible -> compare strings directly.
- *   - identity : reuse marker/prf/iter/salt from stored -> rebuild same blob.
- *   - argon2   : salt lives inside stored; argon2.verify is the real check,
- *                so we return the verify result rather than a rebuilt string.
- */
-async function recomputeLikeStored(password, stored) {
-  const format = detectFormat(stored);
-
-  if (format === "md5") {
-    const computed = crypto
-      .createHash("md5")
-      .update(password, "utf8")
-      .digest("hex");
-    return {
-      format,
-      computed,
-      comparable: true,
-      matches: computed.toLowerCase() === String(stored).toLowerCase(),
-    };
-  }
-
-  if (format === "identity") {
-    const buf = Buffer.from(stored, "base64");
-    const marker = buf.readUInt8(0);
-    const pwd = Buffer.from(password, "utf8");
-    let computed = null;
-    if (marker === 0x00) {
-      const salt = buf.subarray(1, 17);
-      const subkeyLen = buf.length - 17;
-      const subkey = crypto.pbkdf2Sync(pwd, salt, 1000, subkeyLen, "sha1");
-      computed = Buffer.concat([Buffer.from([0x00]), salt, subkey]).toString(
-        "base64",
-      );
-    } else if (marker === 0x01) {
-      const prf = PRF[buf.readUInt32BE(1)];
-      const iter = buf.readUInt32BE(5);
-      const saltLen = buf.readUInt32BE(9);
-      const salt = buf.subarray(13, 13 + saltLen);
-      const subkeyLen = buf.length - 13 - saltLen;
-      const subkey = crypto.pbkdf2Sync(pwd, salt, iter, subkeyLen, prf);
-      computed = Buffer.concat([buf.subarray(0, 13 + saltLen), subkey]).toString(
-        "base64",
-      );
-    }
-    return {
-      format,
-      computed,
-      comparable: true,
-      matches: computed === stored,
-    };
-  }
-
-  if (format === "argon2") {
-    const matches = await argon2.verify(stored, password).catch(() => false);
-    return {
-      format,
-      computed: "(argon2 salt is internal — verified via argon2.verify)",
-      comparable: false,
-      matches,
-    };
-  }
-
-  // plaintext / unknown
-  return {
-    format,
-    computed: password,
-    comparable: true,
-    matches: password === stored,
-  };
-}
-
-/**
  * Verify `password` against a HASHED `stored` value (argon2/identity/md5).
  * Do NOT call this for plaintext rows — those must go through first-time change.
  *
@@ -209,7 +133,6 @@ module.exports = {
   isHashed,
   hashPassword,
   verifyHashed,
-  recomputeLikeStored,
   // exported for tests
   _verifyMd5: verifyMd5,
   _verifyIdentity: verifyIdentity,

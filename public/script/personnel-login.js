@@ -132,8 +132,6 @@ document
     const formData = new FormData(this);
     const loginData = Object.fromEntries(formData.entries());
 
-    console.log(">>> Sending payload:", loginData); // ✅ Debug
-
     try {
       const res = await fetch("/api/users/login", {
         method: "POST",
@@ -142,7 +140,6 @@ document
       });
 
       const data = await res.json();
-      console.log(">>> Server response:", data);
 
       if (res.ok) {
         // Show popup

@@ -1,7 +1,12 @@
 {
-    "name": "",
-    "short_name": "",
+    "name": "Navy Payroll",
+    "short_name": "Navy Payroll",
     "icons": [
+        {
+            "src": "/photos/logo.svg",
+            "sizes": "any",
+            "type": "image/svg+xml"
+        },
         {
             "src": "/photos/android-chrome-192x192.png",
             "sizes": "192x192",

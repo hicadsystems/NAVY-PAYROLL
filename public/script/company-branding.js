@@ -9,7 +9,7 @@
  *   <span data-company-name>Fallback name</span>
  *   <span data-company-address>Fallback address</span>
  *   <span data-company-code>NAVY</span>
- *   <img src="photos/logo.png" data-company-logo alt="logo">
+ *   <img src="photos/logo.svg" data-company-logo alt="logo">
  *   <html data-company-title="{code} Payroll">      (optional page title)
  *
  * The HTML text/src stays as the fallback when the server cannot be reached.

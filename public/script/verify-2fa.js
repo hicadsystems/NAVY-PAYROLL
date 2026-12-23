@@ -53,13 +53,15 @@
     if (data.recovery_left !== undefined && data.recovery_left < 4)
       return show(text("You have " + data.recovery_left + " recovery codes left. Get new ones now?"),
         button("Get new recovery codes", "m-go", async function () { codes((await api("recovery/new", {})).recovery_codes); }),
-        button("Later", "m-alt", leave));
-    leave();
+        button("Later", "m-alt", finished));
+    finished();
   }
   function leave() { window.location.href = "user-dashboard.html"; }
+  // Every step is passed: only now is the person signed in
+  function finished() { return LoginSuccess.show().then(leave); }
   function codes(list) {
     var tick = el("input", { type: "checkbox", id: "kept" });
-    var go = button("Continue", "m-go", leave);
+    var go = button("Continue", "m-go", finished);
     go.disabled = true;
     tick.onchange = function () { go.disabled = !tick.checked; };
     show(text("Your recovery codes. Each works once if you lose your phone. Print them or write them down and lock them away. They are not shown again."),

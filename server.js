@@ -20,7 +20,6 @@ const app = express();
 const session = require("express-session");
 const serveIndex = require("serve-index");
 const pool = require("./config/db");
-const emailService = require("./providers/email");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
@@ -174,13 +173,33 @@ function attachSocketIO(server) {
 // ── Start server ───────────────────────────────────────────
 async function startServer() {
   await seamlessWrapper.initialize();
-  // await emailService.startup();
   // While a restore runs, keep people out of the databases it rewrites
   require("./middware/maintenanceGate").mount(app);
   // Long PDF/Excel exports → background jobs (keeps them alive behind Cloudflare)
   require("./middware/asyncExport").mount(app);
   require("./routes")(app);
   require("./lib/access/startup").check(); // reports only; does not hold up the start
+
+  // 404 — a path that matched no route and no static file. Browsers get a small
+  // HTML page; API/XHR callers get JSON.
+  app.use((req, res) => {
+    res.status(404);
+    if (req.method !== "OPTIONS" && String(req.headers.accept || "").includes("text/html")) {
+      return res.type("html").send(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<title>Page not found</title><style>body{margin:0;min-height:100vh;display:flex;' +
+        'align-items:center;justify-content:center;font-family:system-ui,Segoe UI,Arial,sans-serif;' +
+        'background:#0b1f3a;color:#e8eefc}.b{text-align:center;padding:2rem}.c{font-size:4rem;' +
+        'font-weight:800;color:#f2c14e;margin:0}.m{opacity:.85;margin:.5rem 0 1.5rem}a{color:#0b1f3a;' +
+        'background:#f2c14e;text-decoration:none;padding:.55rem 1.1rem;border-radius:.5rem;font-weight:600}</style>' +
+        '</head><body><div class="b"><p class="c">404</p>' +
+        '<p class="m">The page you asked for was not found.</p>' +
+        '<a href="/">Go to sign in</a></div></body></html>'
+      );
+    }
+    res.json({ error: "Not found" });
+  });
 
   // Generic error handler — after all routes. The detail is logged on the
   // server only; the client receives a generic message (no environment,
@@ -284,6 +303,3 @@ startServer().catch((err) => {
   console.error("❌ Failed to start server:", err);
   process.exit(1);
 });
-
-process.on("SIGINT", () => emailService.shutdown());
-process.on("SIGTERM", () => emailService.shutdown());

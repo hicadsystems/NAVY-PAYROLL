@@ -99,7 +99,6 @@ class MenuHighlighter {
       'local-government': 'reference-tables',
       
       // Utilities menu items
-      'emolument-form-processing': 'utilities',
       'ippis-payments': 'utilities',
       'payslip-sync': 'utilities',
       'consolidated-payslip': 'utilities',

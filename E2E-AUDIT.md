@@ -17,6 +17,22 @@ suggested fix.
 
 ---
 
+## Status since this audit
+
+The text below is the audit as it was made. What has happened since
+(details: `docs/SECURITY-CHANGES-followups.md`):
+
+| Finding | Status |
+|---|---|
+| C-1, C-2, I-6 | Fixed and released with Phase 1-3 (commit 4ee31c7) |
+| I-3, I-4, I-5, I-7, I-9, I-10 | Fixed in the follow-ups; not yet deployed |
+| I-8 | Fixed for the sign-in response and pre-login token; the payroll-class token still holds the database name |
+| B-11 note: spreadsheet uploaders not checked | Fixed in the follow-ups; `xlsx` replaced by exceljs |
+| B-2: "3 wrong tries cancel the OTP" | Changed: 3 tries per address, 30 in all |
+| B-10 note: CSP `unsafe-inline` | Open |
+
+---
+
 ## A. Environment setup (reproducible)
 
 Built entirely in a disposable Linux workspace. The real databases were never contacted;
@@ -293,7 +309,7 @@ the page gate no longer 500s, and `access-admin.js check` exits cleanly
 
 ## D. Other gaps and notes (lower severity, none in the change logs)
 
-- **I-3 (medium) — password-reset DoS by service number.** The 3-wrong-try OTP cancel
+- **[FIXED (follow-ups)] I-3 (medium) — password-reset DoS by service number.** The 3-wrong-try OTP cancel
   (`lib/passwordReset.js`, in-memory `attempts` keyed by service number) can be tripped from
   **any IP**: a stranger who knows a member's (non-secret, payslip-printed) service number can
   send 3 wrong codes and cancel that member's pending reset for the OTP window. This is the
@@ -301,7 +317,7 @@ the page gate no longer 500s, and `access-admin.js check` exits cleanly
   only; verified normal login still works during the lockout) but not for the *reset* path.
   Consider also rate-limiting the cancel by IP, or only cancelling the specific pending code.
 
-- **I-4 (low-med) — enumeration not fully closed** (see B-4). Distinct messages for
+- **[FIXED (follow-ups)] I-4 (low-med) — enumeration not fully closed** (see B-4). Distinct messages for
   force_change/plaintext/leaver accounts, plus timing that separates argon2 / md5 /
   short-circuit paths. Amplified by a **leftover DEBUG block**: `unifiedLogin.js` lines
   167-172 call `recomputeLikeStored()` on every pre-login with a stored hash, doing a **second
@@ -309,30 +325,30 @@ the page gate no longer 500s, and `access-admin.js check` exits cleanly
   the timing signal). Recommend removing the DEBUG recompute and giving force_change/leaver a
   constant-time response.
 
-- **I-5 (low) — enumeration via mail-provider failure.** When Termii errors,
+- **[FIXED (follow-ups)] I-5 (low) — enumeration via mail-provider failure.** When Termii errors,
   `forgot-password-otp` returns **500** for a real account but **200** (generic) for an
   unknown one (`ev/a1.json`), so existence leaks during a provider outage. The magic-link
   `/forgot-password` route stays generic in the same situation; make the OTP route match.
 
-- **I-6 — `access-admin.js check` crashes** at the end (exit 1, `❌ No database selected`).
+- **[FIXED (4ee31c7)] I-6 — `access-admin.js check` crashes** at the end (exit 1, `❌ No database selected`).
   Same root cause as C-2 (`fetchEmolRoles`); the documented release step 7 would show an
   error. Fixed by the C-2 fix.
 
-- **I-7 (low, UX) — 2FA e-mail resend cooldown starts on a failed send.** `mfa.emailStart`
+- **[FIXED (follow-ups)] I-7 (low, UX) — 2FA e-mail resend cooldown starts on a failed send.** `mfa.emailStart`
   writes `email_sent=now` before the send; if the send throws, the user must wait 60 s before
   retrying (`ev/a6.json`). Roll back `email_sent` on send failure.
 
-- **I-8 (low) — db names still exposed to authenticated payroll users** via the pre-login
+- **[PARTLY FIXED (follow-ups)] I-8 (low) — db names still exposed to authenticated payroll users** via the pre-login
   `available_classes.db_name` and the JWT `created_in`. `/classes` itself is clean (the
   documented claim holds); this is a consistency note.
 
-- **I-9 (low, pre-existing) — dangling menu `emolument-form-processing`.** The menu is
+- **[FIXED (follow-ups)] I-9 (low, pre-existing) — dangling menu `emolument-form-processing`.** The menu is
   granted but has no `sections/emolument-form-processing.html`. On HEAD it showed an "under
   development" placeholder; under the Phase-2 page gate a permitted-but-missing section file
   falls through static into the API router and returns **401 → redirect to login**, which is
   confusing. Either add the file, remove the menu, or have the gate 404 missing sections.
 
-- **I-10 (low, pre-existing) — reset-link (SMTP) send is dead.** `emailService.startup()` is
+- **[FIXED (follow-ups)] I-10 (low, pre-existing) — reset-link (SMTP) send is dead.** `emailService.startup()` is
   commented out in `server.js` (both HEAD and the new code), so `/auth/users/forgot-password`
   (the magic-link flow) throws *"EmailProvider not initialized"*. The **active UI uses the OTP
   flow** (Termii), which works, and the token-exchange logic (`verify-reset-token`) is correct,

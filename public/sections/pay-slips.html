@@ -373,7 +373,7 @@
       : `Download PDF`;
 
     // Attempt to load the logo as base64 so the watermark works
-    fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png')
+    fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.svg')
       .then(r => r.blob())
       .then(blob => new Promise(resolve => {
         const reader = new FileReader();
@@ -431,7 +431,7 @@
 
   // ── Build the full A5 HTML document (exact replica of doc 2) ─────
   function buildExactPayslipHTML(employees, logoDataUrl) {
-    const logoUrl = logoDataUrl || 'photos/logo.png';
+    const logoUrl = logoDataUrl || 'photos/logo.svg';
     const payDate = fmtDate(new Date().toISOString());
     const className = employees[0] && employees[0].payclass_name ? employees[0].payclass_name : '';
 

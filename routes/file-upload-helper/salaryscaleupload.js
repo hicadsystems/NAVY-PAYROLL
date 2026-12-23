@@ -3,7 +3,7 @@ const express = require("express");
 const router = express.Router();
 const multer = require('multer');
 const csv = require('csv-parser');
-const XLSX = require('xlsx');
+const { verifySheet, readSheets, toObjects } = require('../../lib/sheetReader');
 const fs = require('fs');
 const path = require('path');
 const pool = require('../../config/db'); // mysql2 pool
@@ -47,7 +47,7 @@ class BatchUploadController {
             // Parse file based on extension
             if (fileExtension === '.csv') {
                 records = await BatchUploadController.parseCSV(filePath);
-            } else if (fileExtension === '.xlsx' || fileExtension === '.xls') {
+            } else if (fileExtension === '.xlsx') {
                 records = await BatchUploadController.parseExcel(filePath);
             } else {
                 throw new Error('Unsupported file format');
@@ -109,12 +109,8 @@ class BatchUploadController {
     // Parse Excel file
     static async parseExcel(filePath) {
         try {
-            const workbook = XLSX.readFile(filePath);
-            const sheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[sheetName];
-            const records = XLSX.utils.sheet_to_json(worksheet);
-            
-            return records;
+            const [sheet] = await readSheets(filePath);
+            return toObjects(sheet.rows);
         } catch (error) {
             throw new Error(`Failed to parse Excel file: ${error.message}`);
         }
@@ -302,7 +298,7 @@ class BatchUploadController {
     }
 }
 
-router.post('/salary-scales/batch-upload', verifyToken, upload.single('file'), BatchUploadController.batchUpload);
+router.post('/salary-scales/batch-upload', verifyToken, upload.single('file'), verifySheet, BatchUploadController.batchUpload);
 
 router.get('/salary-scales/sample-template', verifyToken, BatchUploadController.downloadSample);
 

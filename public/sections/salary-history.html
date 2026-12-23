@@ -707,7 +707,7 @@
       ? `Download ${count} ${type === 'salaryhistory' ? 'Reports' : 'Payslips'} (${fmt.toUpperCase()})`
       : `Download ${fmt.toUpperCase()}`;
 
-    fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.png')
+    fetch(((window.CompanyBranding && CompanyBranding.current()) || {}).logoUrl || 'photos/logo.svg')
       .then(r => r.blob())
       .then(blob => new Promise(resolve => {
         const reader = new FileReader();
@@ -798,7 +798,7 @@
   // SALARY HISTORY HTML BUILDER
   // ══════════════════════════════════════════════════════════════════
   function buildSalaryHistoryHTML(employees, logoDataUrl) {
-    const logoUrl = logoDataUrl || 'photos/logo.png';
+    const logoUrl = logoDataUrl || 'photos/logo.svg';
     const now = new Date();
     const prodDate = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
     const prodTime = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1045,7 +1045,7 @@
 
   // ── Build the full A5 HTML document (exact replica of doc 2) ─────
   function buildExactPayslipHTML(employees, logoDataUrl) {
-    const logoUrl = logoDataUrl || 'photos/logo.png';
+    const logoUrl = logoDataUrl || 'photos/logo.svg';
     const payDate = fmtDate(new Date().toISOString());
     const selectedOption = document.getElementById('ps_payrollClass').options[document.getElementById('ps_payrollClass').selectedIndex];
     const className = (selectedOption && selectedOption.text) ? selectedOption.text : '';
@@ -1551,7 +1551,7 @@
   }
 
   function buildConsolidatedHTML(employees, logoDataUrl) {
-    const logoUrl = logoDataUrl || 'photos/logo.png';
+    const logoUrl = logoDataUrl || 'photos/logo.svg';
     const payDate = fmtDate(new Date().toISOString());
     const selectedOption = document.getElementById('ps_payrollClass').options[document.getElementById('ps_payrollClass').selectedIndex];
     const className = (selectedOption && selectedOption.text) ? selectedOption.text : '';

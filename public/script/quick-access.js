@@ -326,12 +326,6 @@ class QuickAccessManager {
       },
 
       // Utilities
-      "emolument-form-processing": {
-        id: "emolument-form-processing",
-        label: "Emolument Form",
-        section: "emolument-form-processing",
-        title: "Emolument Form Processing",
-      },
       "ippis-payments": {
         id: "ippis-payments",
         label: "IPPIS Payments",

@@ -7,7 +7,44 @@
     </h3>
   </div>
 
-  <div class="flex flex-col md:flex-row gap-4">
+  <!-- Pay class: shared by both tabs -->
+  <div class="flex flex-col md:flex-row gap-3 mb-4">
+    <div class="w-full" style="max-width: 20rem">
+      <label
+        for="payClass"
+        class="block mb-1 text-xs font-bold text-navy/40 uppercase tracking-wide"
+        >Pay Class</label
+      >
+      <select
+        id="payClass"
+        onchange="onClassChange()"
+        class="w-full border border-amber-200 rounded-lg px-3 py-2 text-sm font-semibold text-navy bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 cursor-pointer"
+      >
+        <option value="">— Select pay class —</option>
+        <option value="1">Officers</option>
+        <option value="2">Warrant Officers</option>
+        <option value="3">Ratings A</option>
+        <option value="4">Ratings B</option>
+        <option value="5">Ratings C</option>
+        <option value="6">Trainees</option>
+      </select>
+    </div>
+    <div
+      role="tablist"
+      class="w-full flex gap-1 bg-white/40 rounded-lg p-1 border border-amber-100"
+      style="max-width: 24rem; margin-left: auto; margin-top: auto"
+    >
+      <button id="syncTabBtn-sync" role="tab" onclick="syncTab('sync')" class="flex-1 py-2 px-3 text-xs font-bold rounded-md transition-all cursor-pointer">
+        Sync
+      </button>
+      <button id="syncTabBtn-changes" role="tab" onclick="syncTab('changes')" class="flex-1 py-2 px-3 text-xs font-bold rounded-md transition-all cursor-pointer">
+        HR Changes
+        <span id="hrBadge" class="hidden bg-red-100 text-red-700 px-2 rounded-full"></span>
+      </button>
+    </div>
+  </div>
+
+  <div id="syncPanel-sync" role="tabpanel" class="flex flex-col md:flex-row gap-4">
     <!-- ── LEFT: Ready to Sync ── -->
     <div
       class="flex-1 bg-white/60 rounded-xl border border-amber-100 shadow p-5"
@@ -15,27 +52,6 @@
       <h3 class="font-bold text-navy text-sm uppercase tracking-wide mb-4">
         Ready to Sync
       </h3>
-
-      <!-- Pay Class selector -->
-      <div class="mb-4">
-        <label
-          class="block mb-1 text-xs font-bold text-navy/40 uppercase tracking-wide"
-          >Pay Class</label
-        >
-        <select
-          id="payClass"
-          onchange="onClassChange()"
-          class="w-full border border-amber-200 rounded-lg px-3 py-2 text-sm font-semibold text-navy bg-white focus:outline-none focus:ring-2 focus:ring-amber-200 cursor-pointer"
-        >
-          <option value="">— Select pay class —</option>
-          <option value="1">Officers</option>
-          <option value="2">Warrant Officers</option>
-          <option value="3">Ratings A</option>
-          <option value="4">Ratings B</option>
-          <option value="5">Ratings C</option>
-          <option value="6">Trainees</option>
-        </select>
-      </div>
 
       <!-- Preview table -->
       <div id="syncPreview" class="mb-4">
@@ -155,36 +171,51 @@
     </div>
   </div>
 
-  <!-- ── What the sync would change in HR (read only) ── -->
+  <!-- ── HR changes (read only) ── -->
   <div
-    id="hrChanges"
-    class="hidden mt-4 bg-white/60 rounded-xl border border-amber-100 shadow p-5"
+    id="syncPanel-changes"
+    role="tabpanel"
+    class="hidden bg-white/60 rounded-xl border border-amber-100 shadow p-5"
   >
-    <h3 class="font-bold text-navy text-sm uppercase tracking-wide mb-2">
-      HR Record Changes
-    </h3>
     <p class="text-xs text-navy/60 mb-4">
-      What the confirmed forms would change in the HR records. This is a preview
-      only: Execute Payroll Sync does not copy these values yet.
+      <i class="fas fa-info-circle mr-2"></i>Preview only. Execute Payroll Sync
+      does not copy these values to HR yet.
     </p>
-    <div id="hrSummary" class="mb-4"></div>
-    <div class="flex gap-2 mb-3">
-      <button
-        id="hrTabAll"
-        onclick="hrShow('all')"
-        class="px-3 py-1.5 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer"
-      >
-        All personnel
-      </button>
-      <button
-        id="hrTabAttention"
-        onclick="hrShow('attention')"
-        class="px-3 py-1.5 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer"
-      >
-        Needs attention
-      </button>
+    <div id="hrFilters" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></div>
+    <div id="hrList"></div>
+  </div>
+
+  <!-- One person's changes. Moved to <body> by the script. -->
+  <div
+    id="hrPersonModal"
+    class="hidden fixed inset-0 flex items-center justify-center bg-black/50 p-4"
+    style="z-index: 1000"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="hrPersonName"
+    onclick="if (event.target === this) hrClose()"
+  >
+    <div
+      class="bg-white rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col"
+      style="max-height: 88vh"
+    >
+      <div class="shrink-0 bg-navy px-5 py-3 flex justify-between items-center gap-3">
+        <div>
+          <h3 id="hrPersonName" class="text-sm md:text-lg font-bold text-white"></h3>
+          <div id="hrPersonMeta" class="text-xs text-white/80"></div>
+        </div>
+        <button
+          type="button"
+          id="hrPersonClose"
+          onclick="hrClose()"
+          class="text-white/80 hover:text-white text-2xl leading-none cursor-pointer"
+          aria-label="Close"
+        >
+          &times;
+        </button>
+      </div>
+      <div id="hrPersonBody" class="p-5 overflow-y-auto"></div>
     </div>
-    <div id="hrPeople"></div>
   </div>
 </div>
 
@@ -257,7 +288,27 @@
       protected: ["Keep HR: administrator or officer", "bg-blue-100 text-blue-700"],
       similar: ["Not added: similar name in HR", "bg-amber-100 text-amber-800"],
     };
-    let hr = { cls: "", tab: "all", page: 1, summary: null };
+    let hr = { cls: "", view: "all", page: 1, summary: null, people: [] };
+    const PAGE = 15;
+    const num = (v) => Number(v || 0).toLocaleString();
+    const $ = (id) => document.getElementById(id);
+
+    // The section is rendered again on refresh: keep one modal, on <body>.
+    document
+      .querySelectorAll("body > #hrPersonModal")
+      .forEach((m) => m.remove());
+    document.body.appendChild($("hrPersonModal"));
+
+    window.syncTab = function (tab) {
+      for (const t of ["sync", "changes"]) {
+        const on = t === tab;
+        $("syncPanel-" + t).classList.toggle("hidden", !on);
+        const b = $("syncTabBtn-" + t);
+        b.classList.toggle("bg-navy", on);
+        b.classList.toggle("text-white", on);
+        b.setAttribute("aria-selected", on);
+      }
+    };
 
     async function hrGet(path, params) {
       const r = await fetch(`${path}?${new URLSearchParams(params)}`, { headers: H });
@@ -265,110 +316,168 @@
       if (!r.ok) throw new Error(d.error || "Could not load the HR changes.");
       return d;
     }
-    const hrError = (e) =>
-      `<div class="py-4 text-sm text-red-600">${esc(e.message)}</div>`;
-    const spin =
-      '<div class="py-6 text-center text-navy/30"><i class="fas fa-spinner fa-spin"></i></div>';
+    const hrNote = (html, css = "text-navy/40") =>
+      `<div class="py-8 text-center text-sm ${css}">${html}</div>`;
+    const hrError = (e) => hrNote(esc(e.message), "text-red-600");
+    const spin = hrNote('<i class="fas fa-spinner fa-spin"></i>');
 
     async function loadHrChanges(cls) {
-      const box = document.getElementById("hrChanges");
-      hr = { cls, tab: "all", page: 1, summary: null };
-      box.classList.toggle("hidden", !cls);
-      if (!cls) return;
-      document.getElementById("hrSummary").innerHTML = spin;
-      hrShow("all");
+      hr = { cls, view: "all", page: 1, summary: null, people: [] };
+      $("hrBadge").classList.add("hidden");
+      renderFilters();
+      if (!cls) {
+        $("hrList").innerHTML = hrNote("Select a pay class to see the changes.");
+        return;
+      }
+      hrView("all");
       try {
         const s = await hrGet("/admin/payroll/sync-changes/summary", { payrollclass: cls });
         if (hr.cls !== cls) return; // another class was picked meanwhile
         hr.summary = s;
-        renderHrSummary(s);
+        $("hrBadge").textContent = num(s.needAttention);
+        $("hrBadge").classList.toggle("hidden", !s.needAttention);
       } catch (e) {
         if (hr.cls !== cls) return;
         hr.error = e;
-        document.getElementById("hrSummary").innerHTML = hrError(e);
       }
-      if (hr.cls === cls && hr.tab === "attention") hrShow("attention");
+      renderFilters();
+      if (hr.view !== "all") hrView(hr.view);
     }
 
-    function renderHrSummary(s) {
-      const n = (v) => Number(v || 0).toLocaleString();
-      const chips = Object.entries(OUTCOMES)
-        .filter(([k]) => s.outcomes[k])
-        .map(([k, [label, css]]) =>
-          `<span class="${css} text-xs font-semibold px-2 py-1 rounded-full">${label}: ${n(s.outcomes[k])}</span>`)
-        .join("");
-      const unmatched = s.unmatched.length
-        ? `<details class="mt-3"><summary class="text-xs font-bold text-red-700 cursor-pointer">
-             ${n(s.unmatched.length)} form value(s) with no matching payroll code</summary>
-           <div class="max-h-60 overflow-y-auto mt-2"><table class="w-full text-xs">
-             <tbody>${s.unmatched.map((u) => `<tr class="border-b border-amber-50">
-               <td class="py-1 text-navy/60">${esc(u.label)}</td><td class="py-1 font-semibold">${esc(u.value)}</td>
-               <td class="py-1 text-right">${n(u.people)} personnel</td></tr>`).join("")}</tbody></table></div></details>`
-        : "";
-      document.getElementById("hrSummary").innerHTML = `
-        <div class="text-sm text-navy mb-2">${n(s.people)} confirmed form(s), ${n(s.withChanges)} with changes,
-          ${n(s.needAttention)} needing attention${s.noHr ? `, ${n(s.noHr)} with no HR record` : ""}.</div>
-        <div class="flex flex-wrap gap-2">${chips}</div>${unmatched}`;
+    // The totals double as the filters.
+    function renderFilters() {
+      const s = hr.summary;
+      const tile = (view, label, value, css) => `
+        <button onclick="hrView('${view}')" aria-pressed="${hr.view === view}"
+          class="text-left bg-white rounded-lg border p-3 cursor-pointer ${hr.view === view ? "border-navy shadow" : "border-amber-100"}">
+          <div class="text-xs font-bold text-navy/50 uppercase tracking-wide">${label}</div>
+          <div class="text-lg font-bold ${css}">${value}</div>
+        </button>`;
+      const wait = !hr.cls || hr.error ? "—" : '<i class="fas fa-spinner fa-spin text-sm"></i>';
+      const v = (x) => (s ? num(x(s)) : wait);
+      $("hrFilters").innerHTML =
+        tile("all", "Confirmed forms", v((x) => x.people), "text-navy") +
+        tile("attention", "Needs attention", v((x) => x.needAttention), "text-amber-800") +
+        tile("nohr", "No HR record", v((x) => x.noHr), "text-red-600") +
+        tile("unmatched", "Values with no code", v((x) => x.unmatched.length), "text-red-600");
     }
 
-    function personHtml(p) {
-      const rows = p.noHr
-        ? '<div class="text-xs text-red-600 py-1">No HR record with this service number.</div>'
-        : p.changes.length
-          ? `<table class="w-full text-xs"><tbody>${p.changes.map((c) => {
-              const [label, css] = OUTCOMES[c.outcome] || [c.outcome, ""];
-              return `<tr class="border-b border-amber-50 align-top">
-                <td class="py-1 pr-2 text-navy/60 w-1/5">${esc(c.label)}</td>
-                <td class="py-1 pr-2 w-1/4 break-words">${esc(c.from || "(blank)")}</td>
-                <td class="py-1 pr-2 w-1/4 break-words font-semibold">${esc(c.form)}${
-                  c.to && c.to !== c.form ? ` <span class="font-normal text-navy/50">(${esc(c.to)})</span>` : ""}</td>
-                <td class="py-1"><span class="${css} px-2 py-0.5 rounded-full">${esc(label)}${
-                  c.max ? ` (${c.max} characters)` : ""}${c.pair ? " (bank details move together)" : ""}</span></td>
-              </tr>`;
-            }).join("")}</tbody></table>`
-          : '<div class="text-xs text-navy/40 py-1">No changes.</div>';
-      return `<details class="border-b border-amber-100 py-2"><summary class="cursor-pointer text-sm text-navy">
-        <span class="font-mono font-semibold">${esc(p.serviceNumber)}</span> ${esc(p.name)}
-        <span class="text-xs text-navy/50">${p.noHr ? "no HR record" : `${p.changes.length} item(s)`}</span></summary>
-        <div class="mt-2 overflow-x-auto">${rows}</div></details>`;
+    const th = (t, css = "text-left") =>
+      `<th class="${css} py-2 px-2 text-xs font-bold text-navy/50 uppercase tracking-wide">${t}</th>`;
+    const table = (head, body) => `
+      <div class="overflow-x-auto"><table class="w-full text-sm">
+        <thead><tr class="border-b border-amber-100">${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+
+    function peopleTable(people) {
+      hr.people = people;
+      return table(
+        th("Svc No") + th("Name") + th("To update", "text-center") + th("Held back", "text-center") + th(""),
+        people.map((p, i) => {
+          const held = p.changes.filter((c) => c.outcome !== "update").length;
+          const upd = p.changes.length - held;
+          return `<tr class="border-b border-amber-50 hover:bg-amber-50 cursor-pointer" onclick="hrOpen(${i})">
+            <td class="py-2 px-2 font-mono font-semibold text-navy">${esc(p.serviceNumber)}</td>
+            <td class="py-2 px-2">${esc(p.name)}</td>
+            ${p.noHr
+              ? '<td colspan="2" class="py-2 px-2 text-center text-xs text-red-600">No HR record</td>'
+              : `<td class="py-2 px-2 text-center">${upd}</td>
+                 <td class="py-2 px-2 text-center ${held ? "font-bold text-amber-800" : "text-navy/40"}">${held}</td>`}
+            <td class="py-2 px-2 text-right"><button class="text-xs font-bold text-navy cursor-pointer"
+              aria-label="View ${esc(p.serviceNumber)}">View</button></td></tr>`;
+        }).join(""),
+      );
     }
 
-    window.hrShow = async function (tab, page = 1) {
-      const { cls } = hr;
-      hr.tab = tab;
+    function pager(total) {
+      const pages = Math.max(1, Math.ceil(total / PAGE));
+      if (pages === 1) return "";
+      const btn = (label, to, on) =>
+        `<button ${on ? "" : "disabled"} onclick="hrView('${hr.view}', ${to})" class="px-3 py-1 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">${label}</button>`;
+      return `<div class="flex items-center justify-between gap-3 mt-3">${btn("Previous", hr.page - 1, hr.page > 1)}
+        <span class="text-xs text-navy/60">Page ${num(hr.page)} of ${num(pages)}</span>${btn("Next", hr.page + 1, hr.page < pages)}</div>`;
+    }
+
+    window.hrView = async function (view, page = 1) {
+      if (!hr.cls) return;
+      const mine = hr;
+      hr.view = view;
       hr.page = page;
-      for (const [id, t] of [["hrTabAll", "all"], ["hrTabAttention", "attention"]]) {
-        document.getElementById(id).classList.toggle("bg-navy", t === tab);
-        document.getElementById(id).classList.toggle("text-white", t === tab);
-      }
-      const el = document.getElementById("hrPeople");
-      el.innerHTML = spin;
-      const head = `<div class="text-xs text-navy/50 mb-1">Open a person to see: field, HR now, form value (payroll code), result.</div>`;
-      if (tab === "attention") {
-        if (hr.error) el.innerHTML = hrError(hr.error);
-        if (!hr.summary) return; // shown when the summary arrives
-        const list = hr.summary.attention;
-        el.innerHTML = list.length
-          ? `${head}${list.length < hr.summary.needAttention ? `<div class="text-xs text-amber-800 mb-1">Showing the first ${list.length} of ${hr.summary.needAttention}.</div>` : ""}
-             <div class="max-h-[32rem] overflow-y-auto">${list.map(personHtml).join("")}</div>`
-          : '<div class="py-4 text-sm text-navy/40">Nothing needs attention.</div>';
+      renderFilters();
+      const el = $("hrList");
+
+      if (view === "all") {
+        el.innerHTML = spin;
+        try {
+          const d = await hrGet("/admin/payroll/sync-changes", { payrollclass: hr.cls, page, pageSize: PAGE });
+          if (hr !== mine || hr.view !== view || hr.page !== page) return;
+          el.innerHTML = d.people.length
+            ? peopleTable(d.people) + pager(d.total)
+            : hrNote("No confirmed forms waiting for this class.");
+        } catch (e) {
+          if (hr === mine && hr.view === view && hr.page === page) el.innerHTML = hrError(e);
+        }
         return;
       }
-      try {
-        const d = await hrGet("/admin/payroll/sync-changes", { payrollclass: cls, page, pageSize: 25 });
-        if (hr.cls !== cls || hr.tab !== tab || hr.page !== page) return;
-        const pages = Math.max(1, Math.ceil(d.total / d.pageSize));
-        const btn = (label, to, on) =>
-          `<button ${on ? "" : "disabled"} onclick="hrShow('all', ${to})" class="px-3 py-1 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">${label}</button>`;
-        el.innerHTML = d.people.length
-          ? `${head}${d.people.map(personHtml).join("")}
-             <div class="flex items-center gap-3 mt-3">${btn("Previous", page - 1, page > 1)}
-               <span class="text-xs text-navy/60">Page ${page} of ${pages}</span>${btn("Next", page + 1, page < pages)}</div>`
-          : '<div class="py-4 text-sm text-navy/40">No confirmed forms waiting for this class.</div>';
-      } catch (e) {
-        if (hr.cls === cls && hr.tab === tab) el.innerHTML = hrError(e);
+
+      if (!hr.summary) {
+        el.innerHTML = hr.error ? hrError(hr.error) : spin; // drawn when the totals arrive
+        return;
       }
+      const s = hr.summary;
+      const at = (list) => list.slice((page - 1) * PAGE, page * PAGE);
+      if (view === "unmatched") {
+        el.innerHTML = s.unmatched.length
+          ? table(th("Field") + th("Value on the form") + th("Personnel", "text-right"),
+              at(s.unmatched).map((u) => `<tr class="border-b border-amber-50">
+                <td class="py-2 px-2 text-navy/60">${esc(u.label)}</td>
+                <td class="py-2 px-2 font-semibold">${esc(u.value)}</td>
+                <td class="py-2 px-2 text-right">${num(u.people)}</td></tr>`).join("")) + pager(s.unmatched.length)
+          : hrNote("Every form value has a payroll code.");
+        return;
+      }
+      const list = view === "nohr" ? s.attention.filter((p) => p.noHr) : s.attention;
+      const total = view === "nohr" ? s.noHr : s.needAttention;
+      el.innerHTML = list.length
+        ? (list.length < total
+            ? `<div class="text-xs text-amber-800 mb-2">Showing ${num(list.length)} of ${num(total)}.</div>` : "") +
+          peopleTable(at(list)) + pager(list.length)
+        : hrNote(total ? `${num(total)} found, but not among the people listed under Needs attention.` : "Nothing here.");
     };
+
+    window.hrOpen = function (i) {
+      const p = hr.people[i];
+      if (!p) return;
+      const held = p.changes.filter((c) => c.outcome !== "update");
+      const upd = p.changes.filter((c) => c.outcome === "update");
+      const group = (title, rows) => rows.length
+        ? `<h4 class="font-bold text-navy text-xs uppercase tracking-wide mb-1">${title} (${rows.length})</h4>
+           <div class="mb-4">${table(th("Field") + th("HR now") + th("Form") + th("Result"), rows.map((c) => {
+             const [label, css] = OUTCOMES[c.outcome] || [c.outcome, ""];
+             return `<tr class="border-b border-amber-50 text-xs" style="vertical-align: top">
+               <td class="py-2 px-2 text-navy/60">${esc(c.label)}</td>
+               <td class="py-2 px-2">${c.from ? esc(c.from) : '<span class="text-navy/40">blank</span>'}</td>
+               <td class="py-2 px-2 font-semibold">${esc(c.form)}${
+                 c.to && c.to !== c.form ? ` <span class="text-navy/50">(${esc(c.to)})</span>` : ""}</td>
+               <td class="py-2 px-2"><span class="${css} px-2 rounded-full" style="display: inline-block">${esc(label)}${
+                 c.max ? ` (${c.max} characters)` : ""}${c.pair ? " (bank details move together)" : ""}</span></td></tr>`;
+           }).join(""))}</div>`
+        : "";
+      $("hrPersonName").textContent = p.name || p.serviceNumber;
+      $("hrPersonMeta").textContent = `${p.serviceNumber} · ${p.formYear} form`;
+      $("hrPersonBody").innerHTML = p.noHr
+        ? hrNote("There is no HR record with this service number, so nothing can be copied.", "text-red-600")
+        : group("Held back", held) + group("Will update", upd) || hrNote("HR already matches the form.");
+      $("hrPersonBody").scrollTop = 0;
+      $("hrPersonModal").classList.remove("hidden");
+      $("hrPersonClose").focus();
+    };
+    window.hrClose = () => $("hrPersonModal").classList.add("hidden");
+    $("hrPersonModal").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hrClose();
+    });
+
+    syncTab("sync");
+    loadHrChanges("");
 
     // ── Preview: pending records (Verified, not yet synced) ─
     function loadPreview(cls) {

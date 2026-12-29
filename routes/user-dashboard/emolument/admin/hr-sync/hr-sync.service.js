@@ -87,7 +87,7 @@ async function previewSummary(classes) {
       const held = p.changes.filter((c) => c.outcome !== OUTCOME.UPDATE);
       if (p.noHr || held.length) {
         needAttention++;
-        if (attention.length < MAX_ATTENTION) attention.push({ ...p, changes: held });
+        if (attention.length < MAX_ATTENTION) attention.push(p);
       }
     }
     if (rows.length < CHUNK) break;

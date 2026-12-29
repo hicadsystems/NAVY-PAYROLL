@@ -44,6 +44,8 @@
  *
  *  Payroll sync:
  *  GET    /admin/payroll/sync-preview         → list confirmed forms pending sync (?payrollclass=)
+ *  GET    /admin/payroll/sync-changes         → old → new HR values, one page of people (no commit)
+ *  GET    /admin/payroll/sync-changes/summary → totals, unmatched values, who needs attention
  *  POST   /admin/payroll/sync                 → sync confirmed → Updated (?all=true or body.payrollclass)
  *
  *  Extend cycle:
@@ -887,6 +889,30 @@ router.get("/payroll/sync-preview", async (req, res) => {
     return res.status(500).json({ error: "Server error" });
   }
 });
+
+// GET /admin/payroll/sync-changes?payrollclass=1&page=1&pageSize=25
+// GET /admin/payroll/sync-changes/summary?payrollclass=1
+// What the confirmed forms would change in the HR tables. Writes nothing.
+const syncChanges = (summary) => async (req, res) => {
+  const { payrollclass, page, pageSize } = req.query;
+  if (!payrollclass)
+    return res
+      .status(400)
+      .json({ error: "payrollclass is required. Use 1-5 or ALL." });
+  try {
+    const result = await adminService.syncChangesPreview({
+      payrollclass, page, pageSize, summary,
+    });
+    if (!result.success)
+      return res.status(result.code).json({ error: result.message });
+    return res.json(result.data);
+  } catch (err) {
+    console.error("❌ GET /admin/payroll/sync-changes:", err);
+    return res.status(500).json({ error: "Server error" });
+  }
+};
+router.get("/payroll/sync-changes", syncChanges(false));
+router.get("/payroll/sync-changes/summary", syncChanges(true));
 
 // POST /admin/payroll/sync
 // Body: { payrollclass }  — accepts 1-5 or "ALL"

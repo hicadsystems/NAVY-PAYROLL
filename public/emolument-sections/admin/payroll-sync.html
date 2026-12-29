@@ -154,6 +154,38 @@
       </div>
     </div>
   </div>
+
+  <!-- ── What the sync would change in HR (read only) ── -->
+  <div
+    id="hrChanges"
+    class="hidden mt-4 bg-white/60 rounded-xl border border-amber-100 shadow p-5"
+  >
+    <h3 class="font-bold text-navy text-sm uppercase tracking-wide mb-2">
+      HR Record Changes
+    </h3>
+    <p class="text-xs text-navy/60 mb-4">
+      What the confirmed forms would change in the HR records. This is a preview
+      only: Execute Payroll Sync does not copy these values yet.
+    </p>
+    <div id="hrSummary" class="mb-4"></div>
+    <div class="flex gap-2 mb-3">
+      <button
+        id="hrTabAll"
+        onclick="hrShow('all')"
+        class="px-3 py-1.5 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer"
+      >
+        All personnel
+      </button>
+      <button
+        id="hrTabAttention"
+        onclick="hrShow('attention')"
+        class="px-3 py-1.5 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer"
+      >
+        Needs attention
+      </button>
+    </div>
+    <div id="hrPeople"></div>
+  </div>
 </div>
 
 <script>
@@ -212,6 +244,130 @@
 
       loadPreview(cls);
       loadHistory(cls);
+      loadHrChanges(cls);
+    };
+
+    // ── HR record changes (read only) ───────────────────────
+    const OUTCOMES = {
+      update: ["Will update", "bg-green-100 text-green-700"],
+      payroll_wins: ["Keep HR: changed after submission", "bg-blue-100 text-blue-700"],
+      unknown: ["Keep HR: cannot tell which is newer", "bg-amber-100 text-amber-800"],
+      unmatched: ["Skipped: no matching payroll code", "bg-red-100 text-red-700"],
+      too_long: ["Skipped: too long for HR", "bg-red-100 text-red-700"],
+      protected: ["Keep HR: administrator or officer", "bg-blue-100 text-blue-700"],
+      similar: ["Not added: similar name in HR", "bg-amber-100 text-amber-800"],
+    };
+    let hr = { cls: "", tab: "all", page: 1, summary: null };
+
+    async function hrGet(path, params) {
+      const r = await fetch(`${path}?${new URLSearchParams(params)}`, { headers: H });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Could not load the HR changes.");
+      return d;
+    }
+    const hrError = (e) =>
+      `<div class="py-4 text-sm text-red-600">${esc(e.message)}</div>`;
+    const spin =
+      '<div class="py-6 text-center text-navy/30"><i class="fas fa-spinner fa-spin"></i></div>';
+
+    async function loadHrChanges(cls) {
+      const box = document.getElementById("hrChanges");
+      hr = { cls, tab: "all", page: 1, summary: null };
+      box.classList.toggle("hidden", !cls);
+      if (!cls) return;
+      document.getElementById("hrSummary").innerHTML = spin;
+      hrShow("all");
+      try {
+        const s = await hrGet("/admin/payroll/sync-changes/summary", { payrollclass: cls });
+        if (hr.cls !== cls) return; // another class was picked meanwhile
+        hr.summary = s;
+        renderHrSummary(s);
+      } catch (e) {
+        if (hr.cls !== cls) return;
+        hr.error = e;
+        document.getElementById("hrSummary").innerHTML = hrError(e);
+      }
+      if (hr.cls === cls && hr.tab === "attention") hrShow("attention");
+    }
+
+    function renderHrSummary(s) {
+      const n = (v) => Number(v || 0).toLocaleString();
+      const chips = Object.entries(OUTCOMES)
+        .filter(([k]) => s.outcomes[k])
+        .map(([k, [label, css]]) =>
+          `<span class="${css} text-xs font-semibold px-2 py-1 rounded-full">${label}: ${n(s.outcomes[k])}</span>`)
+        .join("");
+      const unmatched = s.unmatched.length
+        ? `<details class="mt-3"><summary class="text-xs font-bold text-red-700 cursor-pointer">
+             ${n(s.unmatched.length)} form value(s) with no matching payroll code</summary>
+           <div class="max-h-60 overflow-y-auto mt-2"><table class="w-full text-xs">
+             <tbody>${s.unmatched.map((u) => `<tr class="border-b border-amber-50">
+               <td class="py-1 text-navy/60">${esc(u.label)}</td><td class="py-1 font-semibold">${esc(u.value)}</td>
+               <td class="py-1 text-right">${n(u.people)} personnel</td></tr>`).join("")}</tbody></table></div></details>`
+        : "";
+      document.getElementById("hrSummary").innerHTML = `
+        <div class="text-sm text-navy mb-2">${n(s.people)} confirmed form(s), ${n(s.withChanges)} with changes,
+          ${n(s.needAttention)} needing attention${s.noHr ? `, ${n(s.noHr)} with no HR record` : ""}.</div>
+        <div class="flex flex-wrap gap-2">${chips}</div>${unmatched}`;
+    }
+
+    function personHtml(p) {
+      const rows = p.noHr
+        ? '<div class="text-xs text-red-600 py-1">No HR record with this service number.</div>'
+        : p.changes.length
+          ? `<table class="w-full text-xs"><tbody>${p.changes.map((c) => {
+              const [label, css] = OUTCOMES[c.outcome] || [c.outcome, ""];
+              return `<tr class="border-b border-amber-50 align-top">
+                <td class="py-1 pr-2 text-navy/60 w-1/5">${esc(c.label)}</td>
+                <td class="py-1 pr-2 w-1/4 break-words">${esc(c.from || "(blank)")}</td>
+                <td class="py-1 pr-2 w-1/4 break-words font-semibold">${esc(c.form)}${
+                  c.to && c.to !== c.form ? ` <span class="font-normal text-navy/50">(${esc(c.to)})</span>` : ""}</td>
+                <td class="py-1"><span class="${css} px-2 py-0.5 rounded-full">${esc(label)}${
+                  c.max ? ` (${c.max} characters)` : ""}${c.pair ? " (bank details move together)" : ""}</span></td>
+              </tr>`;
+            }).join("")}</tbody></table>`
+          : '<div class="text-xs text-navy/40 py-1">No changes.</div>';
+      return `<details class="border-b border-amber-100 py-2"><summary class="cursor-pointer text-sm text-navy">
+        <span class="font-mono font-semibold">${esc(p.serviceNumber)}</span> ${esc(p.name)}
+        <span class="text-xs text-navy/50">${p.noHr ? "no HR record" : `${p.changes.length} item(s)`}</span></summary>
+        <div class="mt-2 overflow-x-auto">${rows}</div></details>`;
+    }
+
+    window.hrShow = async function (tab, page = 1) {
+      const { cls } = hr;
+      hr.tab = tab;
+      hr.page = page;
+      for (const [id, t] of [["hrTabAll", "all"], ["hrTabAttention", "attention"]]) {
+        document.getElementById(id).classList.toggle("bg-navy", t === tab);
+        document.getElementById(id).classList.toggle("text-white", t === tab);
+      }
+      const el = document.getElementById("hrPeople");
+      el.innerHTML = spin;
+      const head = `<div class="text-xs text-navy/50 mb-1">Open a person to see: field, HR now, form value (payroll code), result.</div>`;
+      if (tab === "attention") {
+        if (hr.error) el.innerHTML = hrError(hr.error);
+        if (!hr.summary) return; // shown when the summary arrives
+        const list = hr.summary.attention;
+        el.innerHTML = list.length
+          ? `${head}${list.length < hr.summary.needAttention ? `<div class="text-xs text-amber-800 mb-1">Showing the first ${list.length} of ${hr.summary.needAttention}.</div>` : ""}
+             <div class="max-h-[32rem] overflow-y-auto">${list.map(personHtml).join("")}</div>`
+          : '<div class="py-4 text-sm text-navy/40">Nothing needs attention.</div>';
+        return;
+      }
+      try {
+        const d = await hrGet("/admin/payroll/sync-changes", { payrollclass: cls, page, pageSize: 25 });
+        if (hr.cls !== cls || hr.tab !== tab || hr.page !== page) return;
+        const pages = Math.max(1, Math.ceil(d.total / d.pageSize));
+        const btn = (label, to, on) =>
+          `<button ${on ? "" : "disabled"} onclick="hrShow('all', ${to})" class="px-3 py-1 text-xs font-bold rounded-lg border border-amber-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">${label}</button>`;
+        el.innerHTML = d.people.length
+          ? `${head}${d.people.map(personHtml).join("")}
+             <div class="flex items-center gap-3 mt-3">${btn("Previous", page - 1, page > 1)}
+               <span class="text-xs text-navy/60">Page ${page} of ${pages}</span>${btn("Next", page + 1, page < pages)}</div>`
+          : '<div class="py-4 text-sm text-navy/40">No confirmed forms waiting for this class.</div>';
+      } catch (e) {
+        if (hr.cls === cls && hr.tab === tab) el.innerHTML = hrError(e);
+      }
     };
 
     // ── Preview: pending records (Verified, not yet synced) ─

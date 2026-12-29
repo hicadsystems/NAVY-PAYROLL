@@ -25,6 +25,19 @@ const pool = require("../../config/db");
 // captures the true "before" state.
 // =============================================================================
 
+// Added to py_emplhistory by 20261229_090000_emolument_hr_sync.sql. Skipped
+// while the table does not have them, so edits still work before it is run.
+const ADDED_COLUMNS = ["gsm_number", "religion", "nokphone"];
+
+let addedColumnsPresent = false;
+async function hasAddedColumns() {
+  if (addedColumnsPresent) return true;
+  const [rows] = await pool.query("SHOW COLUMNS FROM py_emplhistory");
+  const have = new Set(rows.map((r) => r.Field));
+  addedColumnsPresent = ADDED_COLUMNS.every((c) => have.has(c));
+  return addedColumnsPresent;
+}
+
 // Exact set of py_emplhistory columns that can be copied verbatim from a
 // hr_employees row (period/dateadded are computed separately, not copied).
 const EMPLHISTORY_COLUMNS = new Set([
@@ -95,6 +108,7 @@ const EMPLHISTORY_COLUMNS = new Set([
   "emolumentform",
   "exittype",
   "dateadded",
+  ...ADDED_COLUMNS,
 ]);
 
 // Known column-NAME differences between hr_employees and py_emplhistory.
@@ -171,7 +185,9 @@ async function logEmployeeHistory(emplId) {
     // dateadded: new Date().toISOString().slice(0, 19).replace("T", " "),
   };
 
+  const withAdded = await hasAddedColumns();
   for (const [field, value] of Object.entries(currentRow)) {
+    if (!withAdded && ADDED_COLUMNS.includes(field)) continue;
     const targetField = EMPLHISTORY_FIELD_ALIASES[field] || field;
     if (EMPLHISTORY_COLUMNS.has(targetField) && value !== undefined) {
       insertData[targetField] = value;

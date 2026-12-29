@@ -21,6 +21,7 @@
  *   uploadPersonnel        → upsert single or batch personnel records
  *   updateServiceNumber    → change service number on commission
  *   syncPayrollPreview     → list confirmed-but-unsynced personnel (no commit)
+ *   syncChangesPreview     → what the sync would change in the HR tables (no commit)
  *   syncPayroll            → sync confirmed forms → hr_employees
  *   extendCycle            → extend a control row's end date with Reopen status
  *   getPersonnelFormYears  → list form years available for a personnel (admin view)
@@ -31,6 +32,7 @@
 "use strict";
 
 const repo = require("./admin.repository");
+const hrSync = require("./hr-sync/hr-sync.service");
 const controlRepo = require("../system/system.repository");
 const { checkCycleRules } = require("../system/cycle-rules");
 const { invalidateShipCache } = require("../reports/reports.service");
@@ -653,6 +655,25 @@ async function syncPayrollPreview(payrollclassRaw) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// PAYROLL SYNC CHANGES
+// Old → new values the confirmed forms would write to hr_employees,
+// nextofkin, spouse and children. Reads only.
+// ─────────────────────────────────────────────────────────────
+
+async function syncChangesPreview({ payrollclass, page, pageSize, summary }) {
+  const classes = resolvePayrollClasses(payrollclass);
+  if (!classes)
+    return {
+      success: false,
+      code: 400,
+      message: `payrollclass must be one of: ${VALID_PAYROLL_CLASSES.join(", ")}, or ALL.`,
+    };
+  return summary
+    ? hrSync.previewSummary(classes)
+    : hrSync.previewPage(classes, page, pageSize);
+}
+
+// ─────────────────────────────────────────────────────────────
 // PAYROLL SYNC — sync one class or all at once
 // ─────────────────────────────────────────────────────────────
 
@@ -939,6 +960,7 @@ module.exports = {
   uploadPersonnel,
   updateServiceNumber,
   syncPayrollPreview,
+  syncChangesPreview,
   syncPayroll,
   extendCycle,
   getPersonnelFormYears,

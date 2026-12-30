@@ -660,7 +660,7 @@ async function syncPayrollPreview(payrollclassRaw) {
 // nextofkin, spouse and children. Reads only.
 // ─────────────────────────────────────────────────────────────
 
-async function syncChangesPreview({ payrollclass, page, pageSize, summary }) {
+async function syncChangesPreview({ payrollclass, page, pageSize, search, summary }) {
   const classes = resolvePayrollClasses(payrollclass);
   if (!classes)
     return {
@@ -670,7 +670,7 @@ async function syncChangesPreview({ payrollclass, page, pageSize, summary }) {
     };
   return summary
     ? hrSync.previewSummary(classes)
-    : hrSync.previewPage(classes, page, pageSize);
+    : hrSync.previewPage(classes, page, pageSize, search);
 }
 
 // ─────────────────────────────────────────────────────────────

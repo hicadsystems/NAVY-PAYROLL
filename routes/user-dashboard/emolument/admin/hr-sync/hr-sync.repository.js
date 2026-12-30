@@ -9,6 +9,7 @@
 
 const pool = require("../../../../../config/db");
 const config = require("../../../../../config");
+const { buildNameOrServiceNumberClause } = require("../../emolument.search");
 const { PERSON_FIELDS, buildLookup, buildNames } = require("./hr-sync.rules");
 
 const DB = () => process.env.DB_OFFICERS || config.databases.officers;
@@ -40,13 +41,25 @@ const PENDING = `
     AND p.Status IN ('Verified', 'Updated')
     AND p.payrollclass IN (?)`;
 
-async function countPending(classes) {
-  const [r] = await q(`SELECT COUNT(*) AS total ${PENDING}`, [classes]);
+/** search: a service number, or names in any order; blank for everyone. */
+function matching(search) {
+  const words = String(search || "").split(/\s+/).filter(Boolean);
+  const clauses = words.map((w) => buildNameOrServiceNumberClause(w));
+  return {
+    sql: clauses.map((c) => `AND ${c.sql}`).join(" "),
+    params: clauses.flatMap((c) => c.params),
+  };
+}
+
+async function countPending(classes, search = "") {
+  const m = matching(search);
+  const [r] = await q(`SELECT COUNT(*) AS total ${PENDING} ${m.sql}`, [classes, ...m.params]);
   return Number(r.total);
 }
 
 /** Dates are formatted here: the driver would shift them by the time zone. */
-async function getPending(classes, limit, offset) {
+async function getPending(classes, limit, offset, search = "") {
+  const m = matching(search);
   return q(
     `SELECT p.serviceNumber, p.Surname, p.OtherName, p.\`Rank\`, p.payrollclass,
             p.MaritalStatus, p.religion, p.gsm_number, p.email, p.home_address,
@@ -56,10 +69,10 @@ async function getPending(classes, limit, offset) {
             DATE_FORMAT(p.advanceDate, '%Y%m%d') AS advanceDate,
             f.id AS formId, f.form_year AS formYear,
             DATE_FORMAT(COALESCE(f.submitted_at, p.datecreated), '%Y%m%d%H%i') AS submitted
-     ${PENDING}
+     ${PENDING} ${m.sql}
      ORDER BY p.serviceNumber
      LIMIT ? OFFSET ?`,
-    [classes, limit, offset],
+    [classes, ...m.params, limit, offset],
   );
 }
 

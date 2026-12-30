@@ -45,12 +45,13 @@ async function planRows(rows, look, limits) {
 }
 
 /** One page of people, in service number order. */
-async function previewPage(classes, page, pageSize) {
+async function previewPage(classes, page, pageSize, search) {
   if (!(await repo.isReady())) return NOT_READY;
   const size = Math.min(Math.max(parseInt(pageSize, 10) || 25, 1), 100);
   const at = Math.max(parseInt(page, 10) || 1, 1);
-  const total = await repo.countPending(classes);
-  const rows = await repo.getPending(classes, size, (at - 1) * size);
+  const term = String(search || "").trim().slice(0, 100);
+  const total = await repo.countPending(classes, term);
+  const rows = await repo.getPending(classes, size, (at - 1) * size, term);
   if (!rows.length) return { success: true, data: { people: [], total, page: at, pageSize: size } };
   const [look, limits] = await Promise.all([repo.loadLookups(), repo.loadLimits()]);
   return { success: true, data: { people: await planRows(rows, look, limits), total, page: at, pageSize: size } };

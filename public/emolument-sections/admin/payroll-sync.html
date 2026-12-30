@@ -182,6 +182,16 @@
       does not copy these values to HR yet.
     </p>
     <div id="hrFilters" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></div>
+    <input
+      type="search"
+      id="hrSearch"
+      oninput="hrSearch()"
+      maxlength="100"
+      placeholder="Search service number or name"
+      aria-label="Search service number or name"
+      class="w-full border border-amber-200 rounded-lg px-3 py-2 mb-3 text-sm text-navy bg-white focus:outline-none focus:ring-2 focus:ring-amber-200"
+      style="max-width: 20rem"
+    />
     <div id="hrList"></div>
   </div>
 
@@ -288,7 +298,7 @@
       protected: ["Keep HR: administrator or officer", "bg-blue-100 text-blue-700"],
       similar: ["Not added: similar name in HR", "bg-amber-100 text-amber-800"],
     };
-    let hr = { cls: "", view: "all", page: 1, summary: null, people: [] };
+    let hr = { cls: "", view: "all", page: 1, summary: null, people: [], q: "" };
     const PAGE = 15;
     const num = (v) => Number(v || 0).toLocaleString();
     const $ = (id) => document.getElementById(id);
@@ -322,7 +332,8 @@
     const spin = hrNote('<i class="fas fa-spinner fa-spin"></i>');
 
     async function loadHrChanges(cls) {
-      hr = { cls, view: "all", page: 1, summary: null, people: [] };
+      hr = { cls, view: "all", page: 1, summary: null, people: [], q: "" };
+      $("hrSearch").value = "";
       $("hrBadge").classList.add("hidden");
       renderFilters();
       if (!cls) {
@@ -397,24 +408,44 @@
         <span class="text-xs text-navy/60">Page ${num(hr.page)} of ${num(pages)}</span>${btn("Next", hr.page + 1, hr.page < pages)}</div>`;
     }
 
+    // Kept while switching between the boxes; cleared with the class.
+    let searchTimer;
+    window.hrSearch = function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        hr.q = $("hrSearch").value.trim();
+        hrView(hr.view);
+      }, 300);
+    };
+    const squash = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const found = (...values) => {
+      const words = hr.q.toUpperCase().split(/\s+/).filter(Boolean);
+      const all = values.join(" ").toUpperCase();
+      return words.every((w) => all.includes(w)) ||
+        (!!squash(hr.q) && squash(values[0]).includes(squash(hr.q)));
+    };
+
     window.hrView = async function (view, page = 1) {
       if (!hr.cls) return;
       const mine = hr;
       hr.view = view;
       hr.page = page;
+      const q = hr.q;
+      $("hrSearch").placeholder =
+        view === "unmatched" ? "Search field or value" : "Search service number or name";
       renderFilters();
       const el = $("hrList");
 
       if (view === "all") {
         el.innerHTML = spin;
         try {
-          const d = await hrGet("/admin/payroll/sync-changes", { payrollclass: hr.cls, page, pageSize: PAGE });
-          if (hr !== mine || hr.view !== view || hr.page !== page) return;
+          const d = await hrGet("/admin/payroll/sync-changes", { payrollclass: hr.cls, page, pageSize: PAGE, q });
+          if (hr !== mine || hr.view !== view || hr.page !== page || hr.q !== q) return;
           el.innerHTML = d.people.length
             ? peopleTable(d.people) + pager(d.total)
-            : hrNote("No confirmed forms waiting for this class.");
+            : hrNote(q ? `No match for "${esc(q)}".` : "No confirmed forms waiting for this class.");
         } catch (e) {
-          if (hr === mine && hr.view === view && hr.page === page) el.innerHTML = hrError(e);
+          if (hr === mine && hr.view === view && hr.page === page && hr.q === q) el.innerHTML = hrError(e);
         }
         return;
       }
@@ -426,21 +457,26 @@
       const s = hr.summary;
       const at = (list) => list.slice((page - 1) * PAGE, page * PAGE);
       if (view === "unmatched") {
-        el.innerHTML = s.unmatched.length
+        const values = s.unmatched.filter((u) => !q || found(u.value, u.label));
+        el.innerHTML = values.length
           ? table(th("Field") + th("Value on the form") + th("Personnel", "text-right"),
-              at(s.unmatched).map((u) => `<tr class="border-b border-amber-50">
+              at(values).map((u) => `<tr class="border-b border-amber-50">
                 <td class="py-2 px-2 text-navy/60">${esc(u.label)}</td>
                 <td class="py-2 px-2 font-semibold">${esc(u.value)}</td>
-                <td class="py-2 px-2 text-right">${num(u.people)}</td></tr>`).join("")) + pager(s.unmatched.length)
-          : hrNote("Every form value has a payroll code.");
+                <td class="py-2 px-2 text-right">${num(u.people)}</td></tr>`).join("")) + pager(values.length)
+          : hrNote(q ? `No match for "${esc(q)}".` : "Every form value has a payroll code.");
         return;
       }
-      const list = view === "nohr" ? s.attention.filter((p) => p.noHr) : s.attention;
+      const listed = view === "nohr" ? s.attention.filter((p) => p.noHr) : s.attention;
+      const list = listed.filter((p) => !q || found(p.serviceNumber, p.name));
       const total = view === "nohr" ? s.noHr : s.needAttention;
+      // Only the first 500 are listed; Confirmed forms searches everyone.
+      const part = listed.length < total
+        ? `<div class="text-xs text-amber-800 mb-2">${q ? "Searching" : "Showing"} the first ${num(listed.length)} of ${num(total)}.${
+            q ? " Use Confirmed forms to search everyone." : ""}</div>` : "";
       el.innerHTML = list.length
-        ? (list.length < total
-            ? `<div class="text-xs text-amber-800 mb-2">Showing ${num(list.length)} of ${num(total)}.</div>` : "") +
-          peopleTable(at(list)) + pager(list.length)
+        ? part + peopleTable(at(list)) + pager(list.length)
+        : q ? part + hrNote(`No match for "${esc(q)}".`)
         : hrNote(total ? `${num(total)} found, but not among the people listed under Needs attention.` : "Nothing here.");
     };
 

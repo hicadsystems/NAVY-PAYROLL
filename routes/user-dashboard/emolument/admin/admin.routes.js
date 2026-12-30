@@ -890,18 +890,18 @@ router.get("/payroll/sync-preview", async (req, res) => {
   }
 });
 
-// GET /admin/payroll/sync-changes?payrollclass=1&page=1&pageSize=25
+// GET /admin/payroll/sync-changes?payrollclass=1&page=1&pageSize=25&q=name or service number
 // GET /admin/payroll/sync-changes/summary?payrollclass=1
 // What the confirmed forms would change in the HR tables. Writes nothing.
 const syncChanges = (summary) => async (req, res) => {
-  const { payrollclass, page, pageSize } = req.query;
+  const { payrollclass, page, pageSize, q } = req.query;
   if (!payrollclass)
     return res
       .status(400)
       .json({ error: "payrollclass is required. Use 1-5 or ALL." });
   try {
     const result = await adminService.syncChangesPreview({
-      payrollclass, page, pageSize, summary,
+      payrollclass, page, pageSize, search: q, summary,
     });
     if (!result.success)
       return res.status(result.code).json({ error: result.message });
